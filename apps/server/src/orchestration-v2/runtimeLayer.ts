@@ -20,6 +20,7 @@ import * as AgentSessionScanner from "../project/AgentSessionScanner.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
+import * as SyncedWorkspace from "../workspace/SyncedWorkspace.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
 import * as CheckpointService from "./CheckpointService.ts";
@@ -449,7 +450,10 @@ export const layer = Layer.mergeAll(
   layerLegacyV1ThreadImporterProvided,
 );
 
+export const layerSyncedWorkspace = SyncedWorkspace.layer.pipe(Layer.provide(layerProjectService));
+
 export const layerProduction = Layer.mergeAll(
+  layerSyncedWorkspace,
   WorktreeBranchSync.layer.pipe(
     Layer.provide(Layer.merge(layerThreadManagementProvided, ProjectionStore.layer)),
   ),

@@ -59,6 +59,7 @@ import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { usePeerLinkHosts } from "~/state/peerLinks";
 import { LoadBalancingSettings } from "./LoadBalancingSettings";
+import { SyncedWorkspaceSettings } from "./SyncedWorkspaceSettings";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
 import { Input } from "../ui/input";
 import {
@@ -1981,6 +1982,10 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             />
           ))
         : null}
+      <SyncedWorkspaceSettings
+        environments={environments}
+        peerLinkHostIds={peerLinkHosts.map((environment) => environment.environmentId)}
+      />
       <LoadBalancingSettings environments={loadBalancingEnvironments} />
       <PullRequestRoutingSettings environments={loadBalancingEnvironments} />
     </SettingsPageContainer>

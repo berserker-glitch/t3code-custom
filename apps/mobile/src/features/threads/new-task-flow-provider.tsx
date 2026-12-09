@@ -14,6 +14,7 @@ import type {
   EnvironmentId,
   ModelSelection,
   ProviderOptionSelection,
+  ProviderInstanceId,
   RuntimeMode,
   ServerProvider,
 } from "@t3tools/contracts";
@@ -90,6 +91,10 @@ import {
   type HomeProjectScope,
 } from "../home/homeThreadList";
 import { useMobileProjectGroupingSettings } from "../../state/project-grouping";
+import {
+  sameSyncedWorkspace,
+  syncedWorkspaceProjectPath,
+} from "@t3tools/client-runtime/state/project-grouping";
 import {
   resolveNewTaskDraftWorkspace,
   resolveNewTaskBranchWorktreePath,
@@ -414,7 +419,12 @@ export function NewTaskFlowProvider(
   } = useWorktreeRepositoryChoices(props.active === false ? null : selectedProject);
   const projectSettings = projectDefaults.projectSettings;
   const canChooseWorkspace = !isScratchDraft;
-  const defaultWorkspaceMode: WorkspaceMode = projectDefaults.defaultWorkspaceMode;
+  const syncedWorkspace = projectDefaults.serverConfig?.settings.syncedWorkspace;
+  const syncedPath = selectedProject
+    ? syncedWorkspaceProjectPath(syncedWorkspace, selectedProject.workspaceRoot)
+    : null;
+  const defaultWorkspaceMode: WorkspaceMode =
+    syncedPath === null ? projectDefaults.defaultWorkspaceMode : "local";
   const branchState = usePaginatedBranches({
     environmentId: selectedProject?.environmentId ?? null,
     cwd: selectedProject?.workspaceRoot || null,
@@ -526,11 +536,59 @@ export function NewTaskFlowProvider(
     selectedEnvironmentServerConfig?.providers.find(
       (provider) => provider.instanceId === selectedModel?.instanceId,
     ) ?? null;
+  const crossMachineModels = new Map<
+    string,
+    {
+      environmentId: EnvironmentId;
+      option: ModelOption;
+      selection: ModelSelection;
+    }
+  >();
+  if (syncedPath !== null && selectedProjectDraftKey !== null) {
+    for (const host of connectedEnvironments) {
+      if (
+        host.environmentId === selectedEnvironmentId ||
+        host.connectionState !== "connected" ||
+        !host.isEnabled
+      )
+        continue;
+      const config = serverConfigs.get(host.environmentId);
+      const other = config?.settings.syncedWorkspace;
+      if (!config || !sameSyncedWorkspace(syncedWorkspace, other)) continue;
+      const project = projects.find(
+        (project) =>
+          project.environmentId === host.environmentId &&
+          syncedWorkspaceProjectPath(other, project.workspaceRoot) === syncedPath,
+      );
+      for (const model of buildModelOptions(config, null, undefined, project?.id ?? null)) {
+        if (model.isUnavailable) continue;
+        const providerKey = JSON.stringify([host.environmentId, model.providerKey]);
+        const key = JSON.stringify([host.environmentId, model.key]);
+        crossMachineModels.set(key, {
+          environmentId: host.environmentId,
+          selection: model.selection,
+          option: {
+            ...model,
+            key,
+            providerKey,
+            selection: { ...model.selection, instanceId: providerKey as ProviderInstanceId },
+            providerLabel: model.providerLabel + " · " + host.environmentLabel,
+            canHide: false,
+          },
+        });
+      }
+    }
+  }
   const setSelectedModelKey = (
     key: string | null,
     options?: ReadonlyArray<ProviderOptionSelection>,
   ) => {
     if (!key || !selectedProjectDraftKey) {
+      return;
+    }
+    const crossMachine = crossMachineModels.get(key);
+    if (crossMachine) {
+      void selectSyncedModel(crossMachine.environmentId, crossMachine.selection);
       return;
     }
     const option = modelOptions.find((candidate) => candidate.key === key);
@@ -561,7 +619,10 @@ export function NewTaskFlowProvider(
     setStickyComposerModelSelection(nextSelection);
   };
 
-  const providerGroups = groupByProvider(modelOptions);
+  const providerGroups = groupByProvider([
+    ...modelOptions,
+    ...Array.from(crossMachineModels.values(), (entry) => entry.option),
+  ]);
   const setPrompt = (value: string) => {
     if (!selectedProjectDraftKey) {
       return;
@@ -644,6 +705,67 @@ export function NewTaskFlowProvider(
     null,
   );
   const latestSwitchRef = useRef<object | null>(null);
+  const selectSyncedModel = async (environmentId: EnvironmentId, selection: ModelSelection) => {
+    if (!selectedEnvironmentId || !syncedPath || !selectedProjectDraftKey || submitting) return;
+    const draft = getComposerDraftSnapshot(selectedProjectDraftKey);
+    if (
+      draft.attachments.length ||
+      selectedWorktreePath !== null ||
+      draft.context?.records.length
+    ) {
+      Dialog.alert(
+        m(msg("Could not switch machine")),
+        m(
+          msg(
+            "Use the shared project folder and remove context attached from another machine before switching.",
+          ),
+        ),
+      );
+      return;
+    }
+    const pending = {};
+    const previous = readFlow();
+    latestSwitchRef.current = pending;
+    setSwitchingToEnvironmentId(environmentId);
+    const result = await projectEnvironment
+      .prepareSyncedWorkspaceProject(
+        appAtomRegistry,
+        selectedEnvironmentId,
+        environmentId,
+        isScratchDraft ? null : syncedPath,
+      )
+      .then(async (project) => {
+        if (isScratchDraft) {
+          const opened = await openScratch({ environmentId, input: {} });
+          if (opened._tag === "Failure") throw squashAtomCommandFailure(opened);
+          return opened.value;
+        }
+        return project;
+      })
+      .then(
+        (project) => ({ project, error: null }),
+        (error: unknown) => ({ project: null, error }),
+      );
+    if (latestSwitchRef.current !== pending) return;
+    latestSwitchRef.current = null;
+    setSwitchingToEnvironmentId(null);
+    if (readFlow().projectKey !== previous.projectKey || readFlow().draftKey !== previous.draftKey)
+      return;
+    if (!result.project) {
+      Dialog.alert(
+        m(msg("Could not sync workspace")),
+        errorDisplayMessage(result.error, m) ?? m(msg("This project is no longer available.")),
+      );
+      return;
+    }
+    const targetKey = carryDraftContentTo(result.project);
+    updateComposerDraftSettings(targetKey, { modelSelection: selection });
+    updateFlow({
+      draftKey: targetKey,
+      environmentId,
+      projectKey: scopedProjectKey(environmentId, result.project.id),
+    });
+  };
   const switchEnvironment = async (environmentId: EnvironmentId): Promise<boolean> => {
     if (environmentId === selectedEnvironmentId) {
       latestSwitchRef.current = null;
@@ -721,7 +843,7 @@ export function NewTaskFlowProvider(
   };
 
   const selectBranch = (branch: VcsRef) => {
-    if (!selectedProject || !selectedProjectDraftKey) {
+    if (!selectedProject || !selectedProjectDraftKey || latestSwitchRef.current !== null) {
       return;
     }
     updateComposerDraftSettings(selectedProjectDraftKey, {

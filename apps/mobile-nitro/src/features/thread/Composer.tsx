@@ -348,12 +348,16 @@ function ComposerNotice(props: {
 }
 
 /** The model the next message runs on; opens the picker. Spelled out only on a multi-line draft. */
-function ModelChip(props: { readonly threadRef: ScopedThreadRef; readonly compact: boolean }) {
+function ModelChip(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly compact: boolean;
+  readonly onOpen?: (() => void) | undefined;
+}) {
   const theme = useTheme();
   const summary = useModelSummary(props.threadRef);
   return (
     <Pressable
-      onPress={() => openModelPicker(props.threadRef)}
+      onPress={props.onOpen ?? (() => openModelPicker(props.threadRef))}
       layout={{
         flexDirection: "row",
         alignItems: "center",
@@ -418,6 +422,7 @@ export function insertComposerCitation(ref: ScopedThreadRef, citation: Assistant
 /** The thread's glass composer: a growing multi-line draft, dictation and send. */
 export function Composer(props: {
   readonly threadRef: ScopedThreadRef;
+  readonly onOpenModelPicker?: (() => void) | undefined;
   readonly bottomInset: number;
   /**
    * Sends somewhere other than the thread (a new-thread draft); resolves an error or null. The
@@ -1069,7 +1074,7 @@ export function Composer(props: {
     <>
       {compactControl}
       {/* The expanded row spells out the model, as apps/mobile's expanded toolbar does. */}
-      <ModelChip threadRef={props.threadRef} compact={!expanded} />
+      <ModelChip threadRef={props.threadRef} compact={!expanded} onOpen={props.onOpenModelPicker} />
       {expanded ? <View layout={{ flex: 1 }} /> : null}
       {/* apps/mobile hides dictation where no transcriber is available. */}
       {dictation.isAvailable ? (
@@ -1177,7 +1182,7 @@ export function Composer(props: {
       ) : null}
       {modelUnavailable ? (
         <Pressable
-          onPress={() => openModelPicker(props.threadRef)}
+          onPress={props.onOpenModelPicker ?? (() => openModelPicker(props.threadRef))}
           layout={{ paddingLeft: 16, paddingRight: 16, paddingTop: 4, paddingBottom: 4 }}
         >
           <Text fontSize={13} fontWeight="medium" color={theme.primaryText}>

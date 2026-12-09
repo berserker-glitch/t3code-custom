@@ -1,4 +1,5 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { syncedWorkspaceProjectPath } from "@t3tools/client-runtime/state/project-grouping";
 import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import {
@@ -180,6 +181,11 @@ export function defaultWorkspaceMode(
   config: ServerConfig | null,
   project: EnvironmentProject | null,
 ): "local" | "worktree" {
+  if (
+    project &&
+    syncedWorkspaceProjectPath(config?.settings.syncedWorkspace, project.workspaceRoot) !== null
+  )
+    return "local";
   return projectSettingsOf(config, project).defaultThreadEnvMode === "worktree"
     ? "worktree"
     : "local";

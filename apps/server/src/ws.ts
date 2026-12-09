@@ -278,6 +278,7 @@ import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts
 import * as ProjectService from "./project/ProjectService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
+import * as SyncedWorkspace from "./workspace/SyncedWorkspace.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import { mutateProjectWithClone } from "./project/ProjectMutation.ts";
 import * as ProjectCloneTracker from "./project/ProjectCloneTracker.ts";
@@ -866,7 +867,12 @@ const withCompactServerConfigStream = (options: {
         }
         case "settingsUpdated": {
           const nextSettings = event.payload.settings;
-          if (!options.sparseSettings || lastSentSettings === undefined) {
+          if (
+            !options.sparseSettings ||
+            lastSentSettings === undefined ||
+            event.payload.scratchWorkspaceRoot !== undefined ||
+            event.payload.newProjectsRoot !== undefined
+          ) {
             return [nextSettings, [event]];
           }
           return [
@@ -2010,6 +2016,7 @@ export const layerWsRpc = (
       const projectStore = yield* ProjectStore.ProjectStoreV2;
       const projectService = yield* ProjectService.ProjectService;
       const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
+      const syncedWorkspace = yield* SyncedWorkspace.SyncedWorkspace;
       const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
       const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;
       const threadSearch = yield* ThreadSearch.ThreadSearch;
@@ -2438,6 +2445,9 @@ export const layerWsRpc = (
           },
           { concurrency: "unbounded" },
         );
+        const legacyScratchWorkspaceRoot = currentSettings.syncedWorkspace
+          ? yield* managedFolders.legacyScratchRoot
+          : Option.none();
         const commandProviders = options.usageLimitsCommand
           ? withUsageLimitsCommands(currentProviders, yield* usageLimitSources.current)
           : currentProviders;
@@ -2538,7 +2548,12 @@ export const layerWsRpc = (
             onNone: () => ({}),
             onSome: (root) => ({ scratchWorkspaceRoot: root }),
           }),
-          newProjectsRoot: managedFolders.namedProjectsRoot,
+          ...Option.match(legacyScratchWorkspaceRoot, {
+            onNone: () => ({}),
+            onSome: (root) => ({ legacyScratchWorkspaceRoot: root }),
+          }),
+          newProjectsRoot:
+            currentSettings.syncedWorkspace?.directory ?? managedFolders.namedProjectsRoot,
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };
@@ -3889,6 +3904,15 @@ export const layerWsRpc = (
               (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
             ),
           ),
+        [WS_METHODS.subscribeSyncedWorkspace]: () => syncedWorkspace.status,
+        [WS_METHODS.projectsSyncWorkspace]: () =>
+          syncedWorkspace
+            .sync()
+            .pipe(
+              Effect.mapError(
+                (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+              ),
+            ),
         [WS_METHODS.projectsCreateNew]: (input) =>
           managedFolders
             .createNamedProject(input)
@@ -4523,15 +4547,36 @@ export const layerWsRpc = (
                       })),
                     )
                   : Stream.empty;
+              let syncedWorkspaceDirectory = config.settings.syncedWorkspace?.directory;
               const settingsUpdates = settingsChanges.pipe(
-                Stream.map((settings) =>
-                  ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+                Stream.mapEffect(
+                  Effect.fnUntraced(function* (settings) {
+                    const directory = settings.syncedWorkspace?.directory;
+                    const workspaceChanged = directory !== syncedWorkspaceDirectory;
+                    syncedWorkspaceDirectory = directory;
+                    return {
+                      version: 1 as const,
+                      type: "settingsUpdated" as const,
+                      payload: {
+                        settings: ServerSettings.redactServerSettingsForClient(
+                          settings,
+                          settingsClient,
+                        ),
+                        ...(workspaceChanged
+                          ? {
+                              scratchWorkspaceRoot: Option.getOrNull(
+                                yield* managedFolders.scratchRoot,
+                              ),
+                              legacyScratchWorkspaceRoot: directory
+                                ? Option.getOrNull(yield* managedFolders.legacyScratchRoot)
+                                : null,
+                              newProjectsRoot: directory ?? managedFolders.namedProjectsRoot,
+                            }
+                          : {}),
+                      },
+                    };
+                  }),
                 ),
-                Stream.map((settings) => ({
-                  version: 1 as const,
-                  type: "settingsUpdated" as const,
-                  payload: { settings },
-                })),
               );
 
               const liveUpdates = Stream.merge(

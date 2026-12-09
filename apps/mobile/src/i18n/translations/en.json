@@ -13682,5 +13682,17 @@
   "56ef974c72b05473": "Take Photo",
   "b3e9819921187846": "Could not open the camera.",
   "ee904ce2d9eb12e8": "This image could not be loaded.",
-  "3b4425712658dc07": "Allow T3 Code to add photos in Settings."
+  "3b4425712658dc07": "Allow T3 Code to add photos in Settings.",
+  "17b6b45384f557f6": "Remove context attached from another machine before switching.",
+  "f902a9b1d3745c68": "Could not sync workspace",
+  "3a2f706ec9f262ea": "Syncing workspace…",
+  "e30216308218f01e": "Update needed",
+  "e8e47aa47f3ed89f": "Not configured",
+  "969c6dfdfacd5f51": "Needs attention",
+  "bc8a80b073b7c898": "Synced",
+  "1d095d46a6d14ca4": "Syncing",
+  "ef115591e2c5baa3": "Waiting for first sync",
+  "41054a9aa9fb8a31": "Workspace sync status",
+  "c425664117d696e5": "Workspace sync status",
+  "3480174dda5c1e40": "Use the shared project folder and remove context attached from another machine before switching."
 }

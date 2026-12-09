@@ -4,6 +4,10 @@ import {
   AuthOrchestrationOperateScope,
   AuthAccessWriteScope,
   AuthSettingsWriteScope,
+  AuthEnvironmentMaintainScope,
+  AuthFilesystemReadScope,
+  AuthFilesystemWriteScope,
+  AuthSourceControlWriteScope,
   AuthProvidersManageScope,
   type AuthEnvironmentScope,
 } from "./auth.ts";
@@ -1443,7 +1447,28 @@ export const CloudSpeechCredentials = Schema.Struct({
   elevenlabs: CloudSpeechCredential,
 });
 
+export const SyncedWorkspace = Schema.Struct({
+  repository: TrimmedNonEmptyString.check(
+    Schema.isPattern(/^[a-z\d][a-z\d-]*\/[a-z\d_-][a-z\d._-]*$/i),
+  ),
+  directory: TrimmedNonEmptyString,
+});
+export type SyncedWorkspace = typeof SyncedWorkspace.Type;
+
+export const SyncedWorkspaceStatus = Schema.Struct({
+  phase: Schema.Literals(["disabled", "waiting", "syncing", "synced", "error"]),
+  repository: Schema.NullOr(Schema.String),
+  directory: Schema.NullOr(Schema.String),
+  revision: Schema.NullOr(Schema.String),
+  lastSyncedAt: Schema.NullOr(Schema.String),
+  error: Schema.NullOr(Schema.String),
+});
+export type SyncedWorkspaceStatus = typeof SyncedWorkspaceStatus.Type;
+
 export const ServerSettings = Schema.Struct({
+  syncedWorkspace: Schema.NullOr(SyncedWorkspace).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(
@@ -2148,6 +2173,7 @@ const ModelSelectionPatch = Schema.Struct({
 });
 
 export const ServerSettingsPatch = Schema.Struct({
+  syncedWorkspace: Schema.optionalKey(Schema.NullOr(SyncedWorkspace)),
   setModelFavorites: Schema.optionalKey(
     Schema.Array(Schema.Struct({ ...ModelFavorite.fields, favorite: Schema.Boolean })),
   ),
@@ -2411,6 +2437,14 @@ export function requiredScopesForServerSettingsPatch(
     ...(changesSettings || (!changesProviders && !changesAccess) ? [AuthSettingsWriteScope] : []),
     ...(changesProviders ? [AuthProvidersManageScope] : []),
     ...(changesAccess ? [AuthAccessWriteScope] : []),
+    ...(patch.syncedWorkspace !== undefined
+      ? [
+          AuthEnvironmentMaintainScope,
+          AuthFilesystemReadScope,
+          AuthFilesystemWriteScope,
+          AuthSourceControlWriteScope,
+        ]
+      : []),
     // Saving a script is choosing a command for the host to run, wherever the patch carries it.
     ...(carriesProjectScripts(patch) ? [AuthOrchestrationOperateScope] : []),
   ];

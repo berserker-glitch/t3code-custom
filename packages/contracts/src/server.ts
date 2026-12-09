@@ -1129,6 +1129,7 @@ export const ServerConfig = Schema.Struct({
   /** A secret request card may be answered with a secret provider reference. */
   secretRequestReferences: Schema.optionalKey(Schema.Boolean),
   scratchWorkspaceRoot: Schema.optionalKey(TrimmedNonEmptyString),
+  legacyScratchWorkspaceRoot: Schema.optionalKey(TrimmedNonEmptyString),
   newProjectsRoot: Schema.optionalKey(TrimmedNonEmptyString),
   /**
    * The latest stall long enough to notice, sent only for a few minutes after
@@ -1265,6 +1266,9 @@ export type ServerConfigProviderStatusDeltasPayload =
 
 export const ServerConfigSettingsUpdatedPayload = Schema.Struct({
   settings: ServerSettings,
+  scratchWorkspaceRoot: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
+  legacyScratchWorkspaceRoot: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
+  newProjectsRoot: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type ServerConfigSettingsUpdatedPayload = typeof ServerConfigSettingsUpdatedPayload.Type;
 

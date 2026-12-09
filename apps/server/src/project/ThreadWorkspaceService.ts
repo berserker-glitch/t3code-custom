@@ -354,7 +354,11 @@ const make = Effect.gen(function* () {
         return yield* managedFolders
           .folderForThread({ threadId, projectId, text: thread.title })
           .pipe(
-            Effect.map(Option.getOrNull),
+            Effect.flatMap((folder) =>
+              Option.isSome(folder)
+                ? Effect.succeed(folder.value)
+                : managedFolders.scratchRoot.pipe(Effect.map(Option.getOrNull)),
+            ),
             Effect.filterOrFail(
               (folder) => folder !== null,
               () => new ThreadWorkspaceError({ reason: "Could not create a No project folder." }),

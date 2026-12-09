@@ -22875,5 +22875,32 @@
   "15cf1e5f6faf65ee": "Ingen röst matchar.",
   "466fedece1f482ae": "Modell",
   "b04d07a7e53f477b": "OpenRouter-modellen som transkriberar din diktering.",
-  "e7099a2abf7a2773": "tts text till tal uppläsning läs upp röst uppspelning Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts text till tal uppläsning läs upp röst uppspelning Grok OpenRouter ElevenLabs",
+  "3480174dda5c1e40": "Använd den delade projektmappen och ta bort kontext från en annan dator innan du byter.",
+  "f902a9b1d3745c68": "Det gick inte att synka arbetsytan",
+  "c0368a568ad6b3e2": "Synkad arbetsyta",
+  "e64dc8dfed1bf729": "git github delad mapp katalog synk status revision datorer",
+  "e30216308218f01e": "Uppdatering krävs",
+  "e8e47aa47f3ed89f": "Inte konfigurerad",
+  "ef115591e2c5baa3": "Väntar på första synken",
+  "1d095d46a6d14ca4": "Synkar",
+  "bc8a80b073b7c898": "Synkad",
+  "df77f42e14e64da4": ["Senast synkad: ", ["time"]],
+  "3a2f706ec9f262ea": "Synkar arbetsytan…",
+  "6f6af6f39b6ff3de": "Arbetsytan har synkats.",
+  "9e69b35aebd67979": "Det gick inte att synka arbetsytan.",
+  "157b4bb177d38678": "Alla datorer matchade vid senaste synkningen",
+  "350f88619df5b2e8": "Datorerna synkade olika revisioner senast",
+  "c425664117d696e5": "Arbetsytans synkstatus",
+  "c285acb3ed23c612": "Anslut för att kontrollera synken",
+  "805cb2f4fbc6a025": "Privat GitHub-repository",
+  "1f36cf0999e372f4": "Absolut sökväg till mappen på den här datorn",
+  "888ae4517a0f0172": "Spara arbetsyta",
+  "1bb42d428fcb6392": "Synka nu",
+  "d2142baf4030d02d": "Sluta synka",
+  "942c8dc3da055c4e": [
+    "Använd samma privata GitHub-repository på alla datorer och välj en lokal mapp på varje dator. Alla med läsbehörighet till repositoryt kan läsa filerna. Logga först in med ",
+    { "i": 1, "v": "v" },
+    " på varje dator."
+  ]
 }

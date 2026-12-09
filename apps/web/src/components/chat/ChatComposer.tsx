@@ -428,6 +428,7 @@ export interface ChatComposerHandle {
 }
 
 export interface ChatComposerProps {
+  syncedWorkspacePicker?: import("./syncedWorkspaceModels").SyncedWorkspaceModelPicker | undefined;
   composerDraftTarget: ScopedThreadRef | DraftId;
   environmentId: EnvironmentId;
   canOperateThread: boolean;
@@ -2934,6 +2935,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onMultipleModelSelectionsChange={handleMultipleModelSelectionsChangeStable}
         selectedModelSelection={selectedModelSelection}
         onProviderModelSelect={onProviderModelSelect}
+        syncedWorkspacePicker={props.syncedWorkspacePicker}
         activeThreadModelSelection={activeThreadModelSelection}
         selectedModelForPickerWithCustomFallback={selectedModelForPickerWithCustomFallback}
         lockedProvider={lockedProvider}

@@ -5,6 +5,7 @@ import {
   isProviderDriverKind,
   resolveProjectProviderInstanceEnabled,
   type ModelCapabilities,
+  type EnvironmentId,
   type ModelSelection,
   type ProjectId,
   type ProviderOptionSelection,
@@ -14,6 +15,8 @@ import {
 import { getProviderOptionDescriptors } from "@t3tools/shared/model";
 
 export type ModelOption = {
+  readonly sourceEnvironmentId?: EnvironmentId;
+  readonly sourceEnvironmentLabel?: string;
   readonly key: string;
   readonly label: string;
   readonly shortName: string;

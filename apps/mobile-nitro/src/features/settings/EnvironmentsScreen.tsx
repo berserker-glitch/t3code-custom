@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { hasRelayRoute } from "@t3tools/client-runtime/connection";
+import type { EnvironmentPresentation } from "@t3tools/client-runtime/connection";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Fragment, useState } from "react";
@@ -13,11 +15,62 @@ import type { SettingsRoutes } from "../../routes.ts";
 import { cloudAccountAtom, relayEnvironmentDiscovery } from "../../state/cloud.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
+import { projectEnvironment } from "../../state/projects.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { CloudEnvironmentRows, ConnectionEnvironmentRow } from "./EnvironmentRows.tsx";
+
+const noSync = Atom.make(AsyncResult.initial<never>());
+
+function WorkspaceSyncRow({ presentation }: { readonly presentation: EnvironmentPresentation }) {
+  const theme = useTheme();
+  const m = useMessages();
+  const config = presentation.serverConfig;
+  const supported = config?.environment.capabilities.syncedWorkspace === true;
+  const target = presentation.entry.target;
+  const value = AsyncResult.getOrElse(
+    useAtomValue(
+      supported
+        ? projectEnvironment.workspaceSyncStatus({ environmentId: target.environmentId, input: {} })
+        : noSync,
+    ),
+    () => null,
+  );
+  const label =
+    presentation.connection.phase !== "connected"
+      ? m(msg("Offline"))
+      : !supported
+        ? m(msg("Update needed"))
+        : !config?.settings.syncedWorkspace
+          ? m(msg("Not configured"))
+          : value?.phase === "error"
+            ? m(msg("Needs attention"))
+            : value?.phase === "synced"
+              ? m(msg("Synced"))
+              : value?.phase === "syncing"
+                ? m(msg("Syncing"))
+                : m(msg("Waiting for first sync"));
+  return (
+    <View layout={{ padding: 12, gap: 3 }}>
+      <Text color={theme.foreground} fontSize={14} fontWeight="medium">
+        {target.label} · {label}
+      </Text>
+      {value?.revision ? (
+        <Text color={theme.secondary} fontSize={12}>
+          {value.revision.slice(0, 8)} ·{" "}
+          {value.lastSyncedAt ? new Date(value.lastSyncedAt).toLocaleString() : ""}
+        </Text>
+      ) : null}
+      {value?.error ? (
+        <Text color={theme.danger} fontSize={12}>
+          {value.error}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
 
 /** apps/mobile's Environments page: this device's environments, then T3 Connect's. */
 export function EnvironmentsScreen() {
@@ -161,6 +214,19 @@ export function EnvironmentsScreen() {
           )
         ) : null}
         <CloudEnvironmentRows key="cloud" connected={cloud} onOpenEnvironment={open} />
+        {presentations.length > 0 ? (
+          <View layout={{ paddingTop: 16, gap: 4 }}>
+            <Text color={theme.foreground} fontSize={14} fontWeight="semibold">
+              {m(msg("Workspace sync status"))}
+            </Text>
+            {presentations.map((presentation) => (
+              <WorkspaceSyncRow
+                key={presentation.entry.target.environmentId}
+                presentation={presentation}
+              />
+            ))}
+          </View>
+        ) : null}
       </ScrollPage>
     </View>
   );

@@ -7,6 +7,8 @@ import {
   type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
 import type { ClientSettings } from "@t3tools/contracts/settings";
+import type { SyncedWorkspace } from "@t3tools/contracts/settings";
+import { workspaceRelativeFilePath } from "@t3tools/shared/path";
 
 import type { EnvironmentProject } from "./models.ts";
 import { normalizeProjectPathForComparison, preferredPathSeparator } from "./projects.ts";
@@ -14,6 +16,22 @@ import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 const SCRATCH_PROJECT_SCOPE_KEY = "\0no-project";
+
+export function syncedWorkspaceProjectPath(
+  workspace: SyncedWorkspace | null | undefined,
+  projectRoot: string,
+): string | null {
+  const relative = workspaceRelativeFilePath(projectRoot, workspace?.directory);
+  if (relative === null || relative === "." || relative.split("/").includes("..")) return null;
+  return relative.normalize("NFC");
+}
+
+export function sameSyncedWorkspace(
+  left: SyncedWorkspace | null | undefined,
+  right: SyncedWorkspace | null | undefined,
+): boolean {
+  return !!left && !!right && left.repository.toLowerCase() === right.repository.toLowerCase();
+}
 
 export interface ProjectGroupingSettings {
   readonly sidebarProjectGroupingMode: SidebarProjectGroupingMode;

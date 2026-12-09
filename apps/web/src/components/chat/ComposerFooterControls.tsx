@@ -1,4 +1,4 @@
-import type { ModelSelection, ProviderInstanceId, RuntimeMode } from "@t3tools/contracts";
+import type { ProviderInstanceId, ModelSelection, RuntimeMode } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import { T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, memo, use, useId, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { focusRequestedPermission, useComposerMenuProps } from "./composerEventS
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { ProviderModelPicker } from "./ProviderModelPicker";
+import type { SyncedWorkspaceModelPicker } from "./syncedWorkspaceModels";
 import { resolveRuntimeModeOption } from "./runtimeModeConfig";
 import { useComposerMenuState } from "./useComposerMenuState";
 import {
@@ -275,6 +276,7 @@ export function ComposerModelPicker({
   onMultipleModelSelectionsChange,
   selectedModelSelection,
   onProviderModelSelect,
+  syncedWorkspacePicker,
   ...pickerProps
 }: Omit<
   ComponentProps<typeof ProviderModelPicker>,
@@ -286,6 +288,7 @@ export function ComposerModelPicker({
     selections: ReadonlyArray<ModelSelection> | null,
   ) => void;
   readonly selectedModelSelection: ModelSelection;
+  readonly syncedWorkspacePicker?: SyncedWorkspaceModelPicker | undefined;
   readonly onProviderModelSelect: (
     instanceId: ProviderInstanceId,
     model: string,
@@ -293,6 +296,25 @@ export function ComposerModelPicker({
   ) => void;
 }) {
   const { instanceEntries, modelOptionsByInstance } = pickerProps;
+  const displayedEntries = [...instanceEntries];
+  const displayedOptions = new Map(modelOptionsByInstance);
+  const remote = new Map<ProviderInstanceId, SyncedWorkspaceModelPicker["sources"][number]>();
+  const environmentLabels = new Map<ProviderInstanceId, string>();
+  if (syncedWorkspacePicker) {
+    for (const entry of instanceEntries)
+      environmentLabels.set(entry.instanceId, syncedWorkspacePicker.activeEnvironmentLabel);
+    for (const source of syncedWorkspacePicker.sources) {
+      // This key only identifies rows in the picker. Send the real provider id to the destination.
+      const alias = JSON.stringify([
+        source.environmentId,
+        source.entry.instanceId,
+      ]) as ProviderInstanceId;
+      remote.set(alias, source);
+      displayedEntries.push({ ...source.entry, instanceId: alias });
+      displayedOptions.set(alias, source.models);
+      environmentLabels.set(alias, source.environmentLabel);
+    }
+  }
   const toggleModel = (instanceId: ProviderInstanceId, model: string) => {
     const current = multipleModelSelections ?? [selectedModelSelection];
     const matchesModel = (selection: ModelSelection) => {
@@ -322,6 +344,14 @@ export function ComposerModelPicker({
   return (
     <ProviderModelPicker
       {...pickerProps}
+      {...(syncedWorkspacePicker
+        ? {
+            instanceEntries: displayedEntries,
+            modelOptionsByInstance: displayedOptions,
+            remoteInstanceIds: new Set(remote.keys()),
+            instanceEnvironmentLabels: environmentLabels,
+          }
+        : {})}
       {...(multipleModelsEnabled
         ? {
             ...(multipleModelSelections !== null
@@ -332,6 +362,14 @@ export function ComposerModelPicker({
         : {})}
       onInstanceModelChange={(instanceId, model) => {
         onMultipleModelSelectionsChange(null);
+        const source = remote.get(instanceId);
+        if (source && syncedWorkspacePicker) {
+          syncedWorkspacePicker.onSelect(
+            source.environmentId,
+            createModelSelection(source.entry.instanceId, model),
+          );
+          return;
+        }
         onProviderModelSelect(instanceId, model);
       }}
     />

@@ -7,6 +7,7 @@ import { useScratchProject } from "../../hooks/useScratchProject";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   type EnvironmentId,
+  type ModelSelection,
   type ProviderDriverKind,
   ProviderInstanceId,
   resolveProjectProviderInstanceEnabled,
@@ -40,6 +41,10 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import type { DraftSessionState } from "../../composerDraftStore";
 import { loadBalancingSendWarning } from "./composerSend.logic";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { projectEnvironment } from "../../state/projects";
+import { readEnvironment } from "../../state/environments";
+import { sameSyncedWorkspace } from "@t3tools/client-runtime/state/project-grouping";
+
 import { retargetDraftWorkspace } from "../../lib/retargetDraftWorkspace";
 import { trackPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
 import { vcsEnvironment } from "../../state/vcs";
@@ -124,6 +129,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
   const getComposerDraft = useComposerDraftStore((store) => store.getComposerDraft);
   const setPrompt = useComposerDraftStore((store) => store.setPrompt);
   const prepareTriage = useAtomCommand(serverEnvironment.prepareTriage, { reportFailure: false });
+
   const setLogicalProjectDraftThreadId = useComposerDraftStore(
     (store) => store.setLogicalProjectDraftThreadId,
   );
@@ -423,7 +429,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
           : gt`Auto balance`
     : undefined;
 
-  const onEnvironmentChange = (nextEnvironmentId: EnvironmentId) => {
+  const onEnvironmentChange = (nextEnvironmentId: EnvironmentId, selection?: ModelSelection) => {
     if (envLocked || !draftId || sendInFlightRef.current) return;
     const originalDraft = getDraftSession(draftId);
     if (!originalDraft || originalDraft.promotedTo) return;
@@ -431,6 +437,25 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       (env) => env.environmentId === nextEnvironmentId,
     );
     if (!target) return;
+    if (
+      selection &&
+      (composerHasAttachments ||
+        originalDraft.worktreePath !== null ||
+        referencedThreadContexts.some((record) => record.environmentId !== target.environmentId))
+    ) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "warning",
+          title: m(msg("Could not switch machine")),
+          description: m(
+            msg(
+              "Use the shared project folder and remove context attached from another machine before switching.",
+            ),
+          ),
+        }),
+      );
+      return;
+    }
     environmentChangeRef.current?.controller.abort();
     const request = {
       controller: new AbortController(),
@@ -499,9 +524,11 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
         return retarget(destination, triagePrompt);
       }
       const workspace =
-        currentDraft.workspaceExplicit || currentDraft.worktreePath !== null
-          ? {}
-          : defaultWorkspace;
+        selection && target.syncedPath !== undefined
+          ? { envMode: "local" as const, branch: null, worktreePath: null, startFromOrigin: false }
+          : currentDraft.workspaceExplicit || currentDraft.worktreePath !== null
+            ? {}
+            : defaultWorkspace;
       if (triagePrompt !== undefined) {
         // Read now, so text typed while the machine prepared the session is kept.
         const prompt = getComposerDraft(draftId)?.prompt ?? "";
@@ -509,7 +536,16 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
         if (nextPrompt !== prompt) setPrompt(draftId, nextPrompt);
       }
       const moved = changesProject(currentDraft, projectRef);
-      carryFanoutSelections(currentDraft, target.environmentId);
+      if (selection) {
+        appAtomRegistry.set(
+          draftFanoutSelectionsAtom(
+            scopedThreadKey(scopeThreadRef(target.environmentId, currentDraft.threadId)),
+          ),
+          null,
+        );
+      } else {
+        carryFanoutSelections(currentDraft, target.environmentId);
+      }
       if (activeProjectIsScratch) {
         setLogicalProjectDraftThreadId(
           deriveLogicalProjectKeyFromSettings(destination, projectGroupingSettings),
@@ -525,7 +561,14 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
           ...workspace,
         });
       }
-      if (moved) seedDraftModelSelection(draftId, projectRef);
+      if (selection) {
+        useComposerDraftStore.getState().setModelSelection(draftId, selection, {
+          explicit: true,
+          replaceOptions: true,
+        });
+      } else if (moved) {
+        seedDraftModelSelection(draftId, projectRef);
+      }
     };
     const finish = () => {
       if (environmentChangeRef.current === request) environmentChangeRef.current = null;
@@ -537,7 +580,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
     );
     // The playbook and context files exist only on the machine that prepared them.
     const followsTriage = isTriagePrompt(getComposerDraft(draftId)?.prompt ?? "");
-    if (target.projectId !== null && !knownProject) {
+    if (target.projectId !== null && !knownProject && target.syncedPath === undefined) {
       finish();
       return;
     }
@@ -560,9 +603,56 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       return null;
     };
     const switchMachine = async () => {
+      let syncedProject: (typeof allProjects)[number] | null = null;
+      if (
+        selection &&
+        target.syncedPath !== undefined &&
+        originalDraft.environmentId !== target.environmentId
+      ) {
+        const sourceWorkspace = readEnvironment(originalDraft.environmentId)?.serverConfig?.settings
+          .syncedWorkspace;
+        const destinationWorkspace = readEnvironment(target.environmentId)?.serverConfig?.settings
+          .syncedWorkspace;
+        if (!sameSyncedWorkspace(sourceWorkspace, destinationWorkspace)) return;
+        const destination = await projectEnvironment
+          .prepareSyncedWorkspaceProject(
+            appAtomRegistry,
+            originalDraft.environmentId,
+            target.environmentId,
+            activeProjectIsScratch ? null : target.syncedPath,
+            request.controller.signal,
+          )
+          .then(
+            (project) => ({ project }),
+            (error: unknown) => {
+              if (readSwitchingDraft() && !request.controller.signal.aborted)
+                toastManager.add(
+                  stackedThreadToast({
+                    type: "error",
+                    title: m(msg("Could not sync workspace")),
+                    description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
+                  }),
+                );
+              return null;
+            },
+          );
+        if (!destination || !readSwitchingDraft()) return;
+        syncedProject = destination.project;
+        if (!activeProjectIsScratch && !syncedProject) {
+          toastManager.add(
+            stackedThreadToast({
+              type: "error",
+              title: m(msg("Could not switch machine")),
+              description: m(msg("This project is no longer available.")),
+            }),
+          );
+          return;
+        }
+      }
       const triagePrompt = followsTriage ? await prepareTriagePrompt() : undefined;
       if (triagePrompt === null) return;
       const project =
+        syncedProject ??
         knownProject ??
         (await openScratchProject(target.environmentId, m(msg("Could not switch machine"))));
       if (project) await retarget(project, triagePrompt);

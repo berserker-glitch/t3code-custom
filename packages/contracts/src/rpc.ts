@@ -447,6 +447,7 @@ import {
   ServerSettingsError,
   ServerSettingsUpdateResult,
   ClientServerSettingsPatch,
+  SyncedWorkspaceStatus,
   ListTextGeneratorModelsInput,
   ListTextGeneratorModelsResult,
   TextGeneratorError,
@@ -525,6 +526,8 @@ export const WS_METHODS = {
   projectsWriteFile: "projects.writeFile",
   projectsMutate: "projects.mutate",
   projectsEnsureScratch: "projects.ensureScratch",
+  projectsSyncWorkspace: "projects.syncWorkspace",
+  subscribeSyncedWorkspace: "subscribeSyncedWorkspace",
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
@@ -1803,6 +1806,27 @@ const WsProjectsEnsureScratchRpc = Rpc.make(WS_METHODS.projectsEnsureScratch, {
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsSubscribeSyncedWorkspaceRpc = Rpc.make(WS_METHODS.subscribeSyncedWorkspace, {
+  payload: Schema.Struct({}),
+  success: SyncedWorkspaceStatus,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsProjectsSyncWorkspaceRpc = Rpc.make(WS_METHODS.projectsSyncWorkspace, {
+  payload: Schema.Struct({}),
+  success: Schema.Struct({
+    revision: Schema.String,
+    projects: Schema.Array(
+      Schema.Struct({
+        relativePath: TrimmedNonEmptyString,
+        projectId: ProjectId,
+      }),
+    ),
+  }),
+  error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsCreateNewRpc = Rpc.make(WS_METHODS.projectsCreateNew, {
   payload: ProjectCreateNewInput,
   success: ProjectCreateNewResult,
@@ -2853,6 +2877,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsSearchContentsRpc,
   WsProjectsSearchEntriesRpc,
   WsProjectsEnsureScratchRpc,
+  WsProjectsSyncWorkspaceRpc,
+  WsSubscribeSyncedWorkspaceRpc,
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,

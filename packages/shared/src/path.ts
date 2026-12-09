@@ -139,6 +139,8 @@ export function isPosixAbsolutePath(path: string): boolean {
   );
 }
 
+export const SYNCED_WORKSPACE_SCRATCH_DIRECTORY = ".t30code-scratch";
+
 export function fileBasename(path: string): string {
   const isPosix = isPosixAbsolutePath(path);
   const trimmed = path.replace(isPosix ? /\/+$/ : /[/\\]+$/, "");

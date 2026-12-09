@@ -1,10 +1,12 @@
 import {
+  fileBasename,
   isExplicitRelativePath,
   isUncPath,
   isWindowsAbsolutePath,
   isWindowsDrivePath,
   normalizeProjectPathForComparison,
   normalizeProjectPathForDispatch,
+  SYNCED_WORKSPACE_SCRATCH_DIRECTORY,
 } from "@t3tools/shared/path";
 
 export { normalizeProjectPathForComparison };
@@ -159,6 +161,7 @@ export function isScratchProject(
 ): boolean {
   return (
     project.isScratch === true ||
+    fileBasename(project.workspaceRoot) === SYNCED_WORKSPACE_SCRATCH_DIRECTORY ||
     (scratchWorkspaceRoot != null &&
       findProjectByPath([project], scratchWorkspaceRoot) !== undefined)
   );

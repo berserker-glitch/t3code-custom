@@ -23137,5 +23137,32 @@
   "15cf1e5f6faf65ee": "Aucune voix ne correspond.",
   "466fedece1f482ae": "Modèle",
   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
-  "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
+  "3480174dda5c1e40": "Utilisez le dossier partagé du projet et retirez le contexte d’une autre machine avant de changer.",
+  "f902a9b1d3745c68": "Impossible de synchroniser l’espace de travail",
+  "c0368a568ad6b3e2": "Espace de travail synchronisé",
+  "e64dc8dfed1bf729": "git github dossier partagé répertoire synchronisation état révision machines",
+  "e30216308218f01e": "Mise à jour nécessaire",
+  "e8e47aa47f3ed89f": "Non configuré",
+  "ef115591e2c5baa3": "En attente de la première synchronisation",
+  "1d095d46a6d14ca4": "Synchronisation en cours",
+  "bc8a80b073b7c898": "Synchronisé",
+  "df77f42e14e64da4": ["Dernière synchronisation : ", ["time"]],
+  "3a2f706ec9f262ea": "Synchronisation de l’espace de travail…",
+  "6f6af6f39b6ff3de": "Espace de travail synchronisé.",
+  "9e69b35aebd67979": "Échec de la synchronisation de l’espace de travail.",
+  "157b4bb177d38678": "Toutes les machines concordaient lors de la dernière synchronisation",
+  "350f88619df5b2e8": "Les dernières révisions synchronisées diffèrent",
+  "c425664117d696e5": "État de la synchronisation de l’espace de travail",
+  "c285acb3ed23c612": "Connectez la machine pour vérifier",
+  "805cb2f4fbc6a025": "Dépôt GitHub privé",
+  "1f36cf0999e372f4": "Chemin absolu du dossier sur cette machine",
+  "888ae4517a0f0172": "Enregistrer l’espace de travail",
+  "1bb42d428fcb6392": "Synchroniser maintenant",
+  "d2142baf4030d02d": "Arrêter la synchronisation",
+  "942c8dc3da055c4e": [
+    "Utilisez le même dépôt GitHub privé sur chaque machine et choisissez un dossier local sur chacune. Les personnes ayant accès en lecture au dépôt peuvent lire ces fichiers. Connectez-vous d’abord sur chaque machine avec ",
+    { "i": 1, "v": "v" },
+    "."
+  ]
 }

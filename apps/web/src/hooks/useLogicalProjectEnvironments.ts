@@ -11,6 +11,8 @@ import type { EnvironmentOption } from "../components/BranchToolbar.logic";
 import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
+  sameSyncedWorkspace,
+  syncedWorkspaceProjectPath,
 } from "@t3tools/client-runtime/state/project-grouping";
 import { useProjects } from "../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
@@ -19,6 +21,7 @@ import { useClientSettings } from "./useSettings";
 export function useLogicalProjectEnvironments(
   activeProject: EnvironmentProject | null,
   scratchDraft: boolean,
+  syncedDraft = false,
 ): readonly EnvironmentOption[] {
   const { environments } = useEnvironments();
   const allProjects = useProjects();
@@ -30,18 +33,42 @@ export function useLogicalProjectEnvironments(
     environments.map((environment) => [environment.environmentId, environment]),
   );
   const envs: EnvironmentOption[] = [];
-  const pushEnvironment = (environmentId: EnvironmentId, projectId: ProjectId | null) => {
+  const pushEnvironment = (
+    environmentId: EnvironmentId,
+    projectId: ProjectId | null,
+    syncedPath?: string,
+  ) => {
     const environment = environmentById.get(environmentId) ?? null;
     envs.push({
       environmentId,
       projectId,
+      ...(syncedPath === undefined ? {} : { syncedPath }),
       label: environment?.label ?? environmentId,
       isPrimary: environmentId === primaryEnvironmentId,
       pinned: environment?.pinned === true,
       machine: resolveEnvironmentMachineKind(environment?.serverConfig ?? null),
     });
   };
-  if (scratchDraft) {
+  const workspace = environmentById.get(activeProject.environmentId)?.serverConfig?.settings
+    .syncedWorkspace;
+  const syncedPath = syncedDraft
+    ? syncedWorkspaceProjectPath(workspace, activeProject.workspaceRoot)
+    : null;
+  if (syncedPath !== null) {
+    for (const environment of environments) {
+      const other = environment.serverConfig?.settings.syncedWorkspace;
+      if (!sameSyncedWorkspace(workspace, other)) continue;
+      const project =
+        environment.environmentId === activeProject.environmentId
+          ? activeProject
+          : allProjects.find(
+              (p) =>
+                p.environmentId === environment.environmentId &&
+                syncedWorkspaceProjectPath(other, p.workspaceRoot) === syncedPath,
+            );
+      pushEnvironment(environment.environmentId, project?.id ?? null, syncedPath);
+    }
+  } else if (scratchDraft) {
     for (const environment of environments) {
       const scratchRoot = availableScratchWorkspaceRoot(
         environment.connection.phase,

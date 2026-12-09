@@ -27,6 +27,9 @@ import {
   createEnvironmentCommand,
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
+  createEnvironmentRpcSubscriptionAtomFamily,
+  runAtomCommand,
+  squashAtomCommandFailure,
 } from "./runtime.ts";
 import { createProject, deleteProject, updateProject } from "../operations/commands.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -128,6 +131,10 @@ export function createProjectEnvironmentAtoms<R, E>(
     key: ({ environmentId, input }: { environmentId: string; input: { projectId: string } }) =>
       JSON.stringify([environmentId, input.projectId]),
   };
+  const syncWorkspace = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:projects:sync-workspace",
+    tag: WS_METHODS.projectsSyncWorkspace,
+  });
   return {
     fileMetadata: fileMetadata.metadata,
     fileMetadataThread: fileMetadata.retainThread,
@@ -219,6 +226,48 @@ export function createProjectEnvironmentAtoms<R, E>(
       scheduler: projectScheduler,
       concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
     }),
+    workspaceSyncStatus: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:projects:synced-workspace-status",
+      tag: WS_METHODS.subscribeSyncedWorkspace,
+    }),
+    syncWorkspace,
+    prepareSyncedWorkspaceProject: async (
+      registry: AtomRegistry.AtomRegistry,
+      source: EnvironmentId,
+      destination: EnvironmentId,
+      relativePath: string | null,
+      signal?: AbortSignal,
+    ): Promise<EnvironmentProject | null> => {
+      const call = { reportFailure: false, ...(signal === undefined ? {} : { signal }) };
+      const saved = await runAtomCommand(
+        registry,
+        syncWorkspace,
+        { environmentId: source, input: {} },
+        call,
+      );
+      if (saved._tag === "Failure") throw squashAtomCommandFailure(saved);
+      const loaded = await runAtomCommand(
+        registry,
+        syncWorkspace,
+        { environmentId: destination, input: {} },
+        call,
+      );
+      if (loaded._tag === "Failure") throw squashAtomCommandFailure(loaded);
+      if (relativePath === null) return null;
+      const match = loaded.value.projects.find((project) => project.relativePath === relativePath);
+      if (!match) return null;
+      const atom = options.projectAtom({ environmentId: destination, projectId: match.projectId });
+      return Effect.runPromise(
+        AtomRegistry.toStream(registry, atom).pipe(
+          Stream.filter(Predicate.isNotNull),
+          Stream.runHead,
+          Effect.timeoutOption("10 seconds"),
+          Effect.map(Option.flatten),
+          Effect.map(Option.getOrNull),
+        ),
+        signal === undefined ? undefined : { signal },
+      );
+    },
     createNew: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:create-new",
       tag: WS_METHODS.projectsCreateNew,

@@ -435,6 +435,7 @@ import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
+import { syncedWorkspaceModelSources } from "./chat/syncedWorkspaceModels";
 import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/ThreadActivityBanners";
 import { ThreadNow, ThreadSyncStatus } from "./chat/ThreadNow";
 import { threadRuntimeIsActive, type ThreadStructure } from "@t3tools/client-runtime/state/shell";
@@ -1456,9 +1457,14 @@ export default function ChatView(props: ChatViewProps) {
   const logicalProjectEnvironments = useLogicalProjectEnvironments(
     activeProject,
     activeProjectIsScratch && draftId !== null,
+    draftId !== null && !draftThread?.promotedTo,
+  );
+  const isSyncedWorkspaceDraft = logicalProjectEnvironments.some(
+    (option) => option.syncedPath !== undefined,
   );
   const hasMultipleEnvironments = logicalProjectEnvironments.length > 1;
-  const canAutoBalanceEnvironments = hasMultipleEnvironments && !activeProjectIsScratch;
+  const canAutoBalanceEnvironments =
+    hasMultipleEnvironments && !activeProjectIsScratch && !isSyncedWorkspaceDraft;
   const activeEnvironmentOption =
     logicalProjectEnvironments.find(
       (environment) => environment.environmentId === activeThread?.environmentId,
@@ -1542,7 +1548,11 @@ export default function ChatView(props: ChatViewProps) {
   // rule out a started thread: one whose machine is offline never loads its
   // messages, so it would otherwise be offered a machine picker that does nothing.
   const canChangeEnvironment =
-    hasMultipleEnvironments && !envLocked && draftId !== null && !draftThread?.promotedTo;
+    hasMultipleEnvironments &&
+    !envLocked &&
+    !isSyncedWorkspaceDraft &&
+    draftId !== null &&
+    !draftThread?.promotedTo;
 
   const loadBalancingSettings = useClientSettings((settings) => ({
     loadBalancingEnabled: settings.loadBalancingEnabled,
@@ -2150,6 +2160,20 @@ export default function ChatView(props: ChatViewProps) {
     sendInFlightRef,
   });
 
+  const syncedWorkspacePicker =
+    isSyncedWorkspaceDraft && !envLocked
+      ? {
+          activeEnvironmentLabel: activeEnvironmentOption?.label ?? environmentId,
+          sources: syncedWorkspaceModelSources(
+            logicalProjectEnvironments,
+            environmentId,
+            environmentById,
+            providersByEnvironment,
+            settings,
+          ),
+          onSelect: onEnvironmentChangeStable,
+        }
+      : undefined;
   const { focusComposer: focusComposerStable, scheduleComposerFocus: scheduleComposerFocusStable } =
     useComposerFocus(composerRef);
   const canInterruptRunningThread =
@@ -4305,6 +4329,7 @@ export default function ChatView(props: ChatViewProps) {
                                   onChangeActivePendingUserInputCustomAnswer
                                 }
                                 onProviderModelSelect={onProviderModelSelectStable}
+                                syncedWorkspacePicker={syncedWorkspacePicker}
                                 onOpenProviderSetup={openProviderSetupStable}
                                 getModelDisabledReason={getModelDisabledReason}
                                 handleRuntimeModeChange={handleRuntimeModeChangeStable}

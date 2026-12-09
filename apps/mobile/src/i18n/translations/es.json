@@ -13897,5 +13897,17 @@
   "56ef974c72b05473": "Hacer foto",
   "b3e9819921187846": "No se pudo abrir la cámara.",
   "ee904ce2d9eb12e8": "No se pudo cargar esta imagen.",
-  "3b4425712658dc07": "Permite que T3 Code añada fotos en Ajustes."
+  "3b4425712658dc07": "Permite que T3 Code añada fotos en Ajustes.",
+  "17b6b45384f557f6": "Quita el contexto de otro equipo antes de cambiar.",
+  "f902a9b1d3745c68": "No se pudo sincronizar el espacio de trabajo",
+  "3a2f706ec9f262ea": "Sincronizando el espacio de trabajo…",
+  "e30216308218f01e": "Actualización necesaria",
+  "e8e47aa47f3ed89f": "Sin configurar",
+  "969c6dfdfacd5f51": "Requiere atención",
+  "bc8a80b073b7c898": "Sincronizado",
+  "1d095d46a6d14ca4": "Sincronizando",
+  "ef115591e2c5baa3": "En espera de la primera sincronización",
+  "41054a9aa9fb8a31": "Estado de sincronización del espacio de trabajo",
+  "c425664117d696e5": "Estado de sincronización del espacio de trabajo",
+  "3480174dda5c1e40": "Usa la carpeta compartida del proyecto y quita el contexto de otro equipo antes de cambiar."
 }

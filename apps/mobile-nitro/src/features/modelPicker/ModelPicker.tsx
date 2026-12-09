@@ -84,6 +84,8 @@ export type DraftModelPickerTarget = {
   readonly selection: ModelSelection | null;
   readonly runtimeMode: RuntimeMode;
   readonly onSelectModel: (selection: ModelSelection) => void;
+  readonly syncedModels?: ReadonlyArray<ModelOption>;
+  readonly onSelectSyncedModel?: (environmentId: EnvironmentId, selection: ModelSelection) => void;
   readonly onUpdateRuntimeMode: (runtimeMode: RuntimeMode) => void;
 };
 type PickerTarget = ThreadRef | DraftModelPickerTarget;
@@ -324,6 +326,11 @@ function ModelRowView(props: MainRowMap["model"]) {
         >
           {props.option.label}
         </Text>
+        {props.option.sourceEnvironmentLabel ? (
+          <Text fontSize={12} color={theme.secondary} numberOfLines={1}>
+            {props.option.sourceEnvironmentLabel}
+          </Text>
+        ) : null}
         {props.option.isDefault ? (
           <View
             layout={{ paddingLeft: 6, paddingRight: 6, paddingTop: 2, paddingBottom: 2 }}
@@ -358,16 +365,18 @@ function ModelRowView(props: MainRowMap["model"]) {
         ) : null}
         <View layout={{ flexGrow: 1 }} />
         {props.selected ? <Icon name="checkmark" size={17} color={theme.primary} /> : null}
-        <Pressable
-          onPress={() => actions?.current.toggleFavorite(props.option)}
-          layout={{ width: 44, height: 44, justifyContent: "center", alignItems: "center" }}
-        >
-          <Icon
-            name={props.favorite ? "star.fill" : "star"}
-            size={18}
-            color={props.favorite ? theme.warning : theme.tertiary}
-          />
-        </Pressable>
+        {props.option.sourceEnvironmentId === undefined ? (
+          <Pressable
+            onPress={() => actions?.current.toggleFavorite(props.option)}
+            layout={{ width: 44, height: 44, justifyContent: "center", alignItems: "center" }}
+          >
+            <Icon
+              name={props.favorite ? "star.fill" : "star"}
+              size={18}
+              color={props.favorite ? theme.warning : theme.tertiary}
+            />
+          </Pressable>
+        ) : null}
       </Pressable>
     </View>
   );
@@ -630,7 +639,9 @@ function ModelPickerContent() {
     ? findModelOption(draftConfig, draftOptions, draftTarget.selection)
     : null;
   const config = draftTarget ? draftConfig : threadPicks.config;
-  const options = draftTarget ? draftOptions : threadPicks.options;
+  const options = draftTarget
+    ? [...draftOptions, ...(draftTarget.syncedModels ?? [])]
+    : threadPicks.options;
   const selection = draftTarget ? draftTarget.selection : threadPicks.selection;
   const current = draftTarget ? draftCurrent : threadPicks.current;
   const runtimeMode = draftTarget ? draftTarget.runtimeMode : threadPicks.runtimeMode;
@@ -704,6 +715,11 @@ function ModelPickerContent() {
       selectRail: (id) => appAtomRegistry.set(railAtom, id),
       selectModel: (option) => {
         if (target === null) return;
+        if (option.sourceEnvironmentId !== undefined && isDraftTarget(target)) {
+          uikit().dismissSheet();
+          target.onSelectSyncedModel?.(option.sourceEnvironmentId, option.selection);
+          return;
+        }
         const nextSelection =
           option.key === current?.key && selection ? selection : option.selection;
         if (isDraftTarget(target)) {

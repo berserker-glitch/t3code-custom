@@ -156,6 +156,7 @@ import * as ProcessRunner from "../src/processRunner.ts";
 import * as AgentSessionImporter from "../src/project/AgentSessionImporter.ts";
 import * as AgentSessionScanner from "../src/project/AgentSessionScanner.ts";
 import * as ManagedProjectFolders from "../src/project/ManagedProjectFolders.ts";
+import * as SyncedWorkspace from "../src/workspace/SyncedWorkspace.ts";
 import * as ProjectCloneTracker from "../src/project/ProjectCloneTracker.ts";
 import * as ProjectEnrichmentService from "../src/project/ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "../src/project/ProjectFaviconResolver.ts";
@@ -1443,6 +1444,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(ServerBrowser.ServerBrowser)({
           profileReporter: Effect.succeed(() => Effect.void),
         }),
+        Layer.mock(SyncedWorkspace.SyncedWorkspace)({}),
         Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
           scratchRoot: Effect.succeedNone,
           namedProjectsRoot: terminalCwd,

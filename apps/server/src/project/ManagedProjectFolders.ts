@@ -7,7 +7,11 @@ import {
   type ThreadId,
   VcsProcessSpawnError,
 } from "@t3tools/contracts";
-import { foldLatinDiacritics, newProjectFolderName } from "@t3tools/shared/path";
+import {
+  foldLatinDiacritics,
+  newProjectFolderName,
+  SYNCED_WORKSPACE_SCRATCH_DIRECTORY,
+} from "@t3tools/shared/path";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -24,6 +28,8 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import * as ServerConfig from "../config.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import { resolveSyncRoot } from "../workspace/workspaceSyncGit.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProjectService from "./ProjectService.ts";
@@ -113,6 +119,7 @@ export class ManagedProjectFolders extends Context.Service<
   ManagedProjectFolders,
   {
     readonly scratchRoot: Effect.Effect<Option.Option<string>>;
+    readonly legacyScratchRoot: Effect.Effect<Option.Option<string>>;
     readonly ensureScratchProject: Effect.Effect<{ readonly projectId: ProjectId }, ScratchError>;
     readonly isScratchProject: (projectId: ProjectId) => Effect.Effect<boolean>;
     readonly folderForThread: (input: {
@@ -229,6 +236,7 @@ const isGitMissing = (error: GitManagerServiceError) =>
 
 const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
+  const settings = yield* ServerSettings.ServerSettingsService;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const gitWorkflow = yield* GitWorkflow.GitWorkflowService;
@@ -296,12 +304,39 @@ const make = Effect.gen(function* () {
       ),
       Effect.orElseSucceed(() => root),
     );
-  const scratchRoot = scratchProbe.pipe(
+  const workspaceRoot = Effect.gen(function* () {
+    const configured = (yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null)))
+      ?.syncedWorkspace;
+    if (!configured) return null;
+    return yield* Effect.tryPromise({
+      try: () => resolveSyncRoot(configured.directory, config.baseDir),
+      catch: () => new ScratchUnavailableError({ baseDir: config.baseDir }),
+    }).pipe(Effect.orElseSucceed(() => null));
+  });
+  const syncedScratchRoot = workspaceRoot.pipe(
+    Effect.flatMap((root) =>
+      root === null
+        ? Effect.succeed(null)
+        : Effect.gen(function* () {
+            const folder = path.join(root, SYNCED_WORKSPACE_SCRATCH_DIRECTORY);
+            const stat = yield* fileSystem.stat(folder).pipe(Effect.option);
+            if (Option.isNone(stat)) return folder;
+            return (yield* fileSystem.realPath(folder).pipe(Effect.orElseSucceed(() => null))) ===
+              folder
+              ? folder
+              : null;
+          }),
+    ),
+  );
+  const legacyScratchRoot = scratchProbe.pipe(
     Effect.flatMap((probed) =>
       Result.isSuccess(probed)
         ? scratchProjectRoot(probed.success).pipe(Effect.asSome)
         : Effect.succeedNone,
     ),
+  );
+  const scratchRoot = syncedScratchRoot.pipe(
+    Effect.flatMap((root) => (root === null ? legacyScratchRoot : Effect.succeedSome(root))),
   );
 
   const makeScratchFolder = (folder: string) =>
@@ -311,9 +346,10 @@ const make = Effect.gen(function* () {
 
   const ensureScratchProject: ManagedProjectFolders["Service"]["ensureScratchProject"] = Effect.gen(
     function* () {
-      const probedRoot = yield* scratchProbe.pipe(Effect.flatMap(Effect.fromResult));
+      const shared = yield* syncedScratchRoot;
+      const probedRoot = shared ?? (yield* scratchProbe.pipe(Effect.flatMap(Effect.fromResult)));
       yield* makeScratchFolder(probedRoot);
-      const workspaceRoot = yield* scratchProjectRoot(probedRoot);
+      const workspaceRoot = shared ?? (yield* scratchProjectRoot(probedRoot));
       const id = yield* random
         .uuidV4()
         .pipe(Effect.mapError((cause) => new ScratchProjectError({ workspaceRoot, cause })));
@@ -357,20 +393,23 @@ const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => false),
     );
 
-  const isScratchProject: ManagedProjectFolders["Service"]["isScratchProject"] = (projectId) =>
-    scratchRoot.pipe(
-      Effect.flatMap(
-        Option.match({
-          onNone: () => Effect.succeed(false),
-          onSome: (root) => isScratchRoot(projectId, root),
-        }),
-      ),
-    );
+  const isScratchProject = Effect.fn("ManagedProjectFolders.isScratchProject")(function* (
+    projectId: ProjectId,
+  ) {
+    const project = yield* projects.getById(projectId).pipe(Effect.orElseSucceed(Option.none));
+    if (Option.isNone(project)) return false;
+    const root = path.resolve(project.value.workspaceRoot);
+    if (path.basename(root) === SYNCED_WORKSPACE_SCRATCH_DIRECTORY) return true;
+    const legacy = yield* legacyScratchRoot;
+    return Option.exists(legacy, (folder) => path.resolve(folder) === root);
+  });
 
   const folderForThread: ManagedProjectFolders["Service"]["folderForThread"] = Effect.fn(
     "ManagedProjectFolders.folderForThread",
   )(function* (input) {
-    const root = yield* scratchRoot;
+    const shared = yield* syncedScratchRoot;
+    if (shared !== null && (yield* isScratchRoot(input.projectId, shared))) return Option.none();
+    const root = yield* legacyScratchRoot;
     if (Option.isNone(root)) return Option.none();
     if (!(yield* isScratchRoot(input.projectId, root.value))) return Option.none();
     const date = DateTime.formatIso(yield* DateTime.now).slice(0, 10);
@@ -399,12 +438,11 @@ const make = Effect.gen(function* () {
   const claimNamedFolder = Effect.fn("ManagedProjectFolders.claimNamedFolder")(function* (
     name: string,
   ) {
+    const projectRoot = (yield* workspaceRoot) ?? namedProjectsRoot;
     yield* fileSystem
-      .makeDirectory(namedProjectsRoot, { recursive: true })
+      .makeDirectory(projectRoot, { recursive: true })
       .pipe(
-        Effect.mapError(
-          (cause) => new NamedProjectFolderError({ folder: namedProjectsRoot, cause }),
-        ),
+        Effect.mapError((cause) => new NamedProjectFolderError({ folder: projectRoot, cause })),
       );
     const folderName = newProjectFolderName(name);
     const claimed = yield* claimFreeFolder(
@@ -413,17 +451,14 @@ const make = Effect.gen(function* () {
           attempt > MAX_NAMED_FOLDER_ATTEMPTS
             ? Option.none()
             : Option.some(
-                path.join(
-                  namedProjectsRoot,
-                  attempt === 1 ? folderName : `${folderName}-${attempt}`,
-                ),
+                path.join(projectRoot, attempt === 1 ? folderName : `${folderName}-${attempt}`),
               ),
         ),
       (folder, cause) => new NamedProjectFolderError({ folder, cause }),
     );
     if (Option.isSome(claimed)) return claimed.value;
     return yield* new NamedProjectFolderError({
-      folder: path.join(namedProjectsRoot, folderName),
+      folder: path.join(projectRoot, folderName),
       cause: `Every folder name for "${folderName}" is taken.`,
     });
   });
@@ -521,6 +556,7 @@ const make = Effect.gen(function* () {
 
   return ManagedProjectFolders.of({
     scratchRoot,
+    legacyScratchRoot,
     ensureScratchProject,
     isScratchProject,
     folderForThread,

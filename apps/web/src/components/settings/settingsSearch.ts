@@ -1583,6 +1583,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("add pair backend host code ssh config agent tunnel saved t3 connect")],
   },
   {
+    id: "synced-workspace",
+    title: msg("Synced workspace"),
+    to: "/settings/connections",
+    searchTerms: [msg("git github shared folder directory sync status revision machines")],
+  },
+  {
     id: "load-balancing",
     title: msg("Load balancing"),
     to: "/settings/connections",

@@ -4,7 +4,9 @@
   </a>
 </p>
 
-<h1 align="center">T3 Code</h1>
+<h1 align="center">t30code</h1>
+
+<p align="center">An unofficial fork of T3 Code. <a href="./docs/user/synced-workspace.md">Set up a synced workspace</a>.</p>
 
 <p align="center">The open-source control plane for coding agents.</p>
 

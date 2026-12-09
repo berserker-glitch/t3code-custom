@@ -90,6 +90,8 @@ export const DockedPickerContext = createContext<{ modelLabel: string }>({ model
 
 export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   environmentId: EnvironmentId | null;
+  remoteInstanceIds?: ReadonlySet<ProviderInstanceId> | undefined;
+  instanceEnvironmentLabels?: ReadonlyMap<ProviderInstanceId, string> | undefined;
   workspaceCwd?: string | null;
   activeInstanceId: ProviderInstanceId;
   model: string;
@@ -225,7 +227,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   const handleInstanceModelChange = (instanceId: ProviderInstanceId, model: string) => {
     if (props.disabled) return;
     props.onInstanceModelChange(instanceId, model);
-    if (!docked) {
+    if (!docked || props.remoteInstanceIds?.has(instanceId)) {
       setIsMenuOpen(false);
       return;
     }
@@ -305,6 +307,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       searchInputRef={searchInputRef}
       environmentId={props.environmentId}
       workspaceCwd={props.workspaceCwd ?? null}
+      remoteInstanceIds={props.remoteInstanceIds}
+      instanceEnvironmentLabels={props.instanceEnvironmentLabels}
       activeInstanceId={activeInstanceId}
       model={props.model}
       {...(props.selectedModels !== undefined ? { selectedModels: props.selectedModels } : {})}

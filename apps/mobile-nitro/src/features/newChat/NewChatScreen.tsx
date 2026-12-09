@@ -7,7 +7,13 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
+  sameSyncedWorkspace,
+  syncedWorkspaceProjectPath,
+} from "@t3tools/client-runtime/state/project-grouping";
+import {
   AuthFilesystemReadScope,
+  type EnvironmentId,
+  type ModelSelection,
   type OrchestrationMessageContext,
   resolveEnvironmentMachineKind,
 } from "@t3tools/contracts";
@@ -20,7 +26,9 @@ import { Text, View } from "nitro-ui-renderer";
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { onAppStateChange } from "../../platform/deviceSignals.ts";
 import type { DetailRoutes } from "../../routes.ts";
-import type { DraftAttachment } from "../../state/composerAttachments.ts";
+import { readDraftAttachments, type DraftAttachment } from "../../state/composerAttachments.ts";
+import { readComposerDraft, setComposerDraftText } from "../../state/composerDrafts.ts";
+import { environmentPresentations } from "../../state/environments.ts";
 import { readEnvironmentReady } from "../../state/threadOutbox.ts";
 import {
   type NewChatDraft,
@@ -32,6 +40,7 @@ import { projectCloneAtom } from "../../state/projectClones.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { useEnvironmentScope } from "../../state/server.ts";
+import { selectThreadModel, setComposerRuntimeMode } from "../../state/threads.ts";
 import { Button } from "../../ui/Button.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { KeyboardInset } from "../../ui/KeyboardInset.tsx";
@@ -43,7 +52,9 @@ import { alert, dismissKeyboard } from "../../ui/uikit.ts";
 import { ENVIRONMENT_MACHINE_SYMBOLS } from "../home/ThreadListRow.tsx";
 import { changeRequestTermKind } from "../pull-requests/pullRequestPresentation.ts";
 import { Composer } from "../thread/Composer.tsx";
-import { useNewChatContext } from "./newChatContext.ts";
+import { openModelPickerForDraft, useThreadPicks } from "../modelPicker/ModelPicker.tsx";
+import { buildModelOptions } from "../modelPicker/modelOptions.ts";
+import { newChatTargetsAtom, useNewChatContext } from "./newChatContext.ts";
 import { ProjectCloneBanner } from "./ProjectCloneBanner.tsx";
 import { useDraftGitMenu } from "./useDraftGitMenu.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
@@ -128,6 +139,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
   const posture = useIOSChromePosture();
   const editing = focused && (posture === "duo-folded" || posture === "duo-unfolded-landscape");
   const openingScratchRef = useRef(false);
+  const switchingWorkspace = useRef(false);
   const context = useNewChatContext(draft);
   const {
     target,
@@ -174,6 +186,112 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
     baseBranch,
   };
   const threadRef = environmentId === null ? null : { environmentId, threadId: draft.threadId };
+  const modelPicks = useThreadPicks(threadRef);
+  const configurations = useAtomValue(environmentPresentations.serverConfigsAtom);
+  const providers = useAtomValue(environmentPresentations.providersByEnvironmentAtom);
+  const machines = useAtomValue(newChatTargetsAtom);
+  const syncedWorkspace =
+    environmentId === null ? null : configurations.get(environmentId)?.settings.syncedWorkspace;
+  const sharedPath = project
+    ? syncedWorkspaceProjectPath(syncedWorkspace, project.workspaceRoot)
+    : null;
+  const remoteModels =
+    sharedPath === null
+      ? []
+      : machines.flatMap((machine) => {
+          const config = configurations.get(machine.environmentId);
+          if (
+            !config ||
+            !machine.connected ||
+            machine.environmentId === environmentId ||
+            !sameSyncedWorkspace(syncedWorkspace, config.settings.syncedWorkspace)
+          )
+            return [];
+          return buildModelOptions(
+            { ...config, providers: providers.get(machine.environmentId) ?? [] },
+            null,
+            null,
+          ).map((model) => ({
+            ...model,
+            key: JSON.stringify([machine.environmentId, model.key]),
+            providerKey: JSON.stringify([machine.environmentId, model.providerKey]),
+            providerLabel: model.providerLabel + " · " + machine.label,
+            sourceEnvironmentId: machine.environmentId,
+            sourceEnvironmentLabel: machine.label,
+          }));
+        });
+  const selectSyncedModel = async (destination: EnvironmentId, selection: ModelSelection) => {
+    if (!threadRef || sharedPath === null || switchingWorkspace.current || submitting) return;
+    const previous = appAtomRegistry.get(newChatDraftAtom);
+    const key = `${threadRef.environmentId}:${threadRef.threadId}`;
+    const hasContext = () =>
+      readDraftAttachments(key).length > 0 || readComposerDraft(key).records.length > 0;
+    if (hasContext()) {
+      alert(
+        m(msg("Could not switch machine")),
+        m(msg("Remove context attached from another machine before switching.")),
+      );
+      return;
+    }
+    switchingWorkspace.current = true;
+    const result = await projectEnvironment
+      .prepareSyncedWorkspaceProject(
+        appAtomRegistry,
+        threadRef.environmentId,
+        destination,
+        isScratchDraft ? null : sharedPath,
+      )
+      .then(async (project) => {
+        if (isScratchDraft) {
+          const opened = await runAtomCommand(
+            appAtomRegistry,
+            projectEnvironment.openScratch,
+            { environmentId: destination, input: {} },
+            { reportFailure: false },
+          );
+          if (opened._tag === "Failure") throw squashAtomCommandFailure(opened);
+          return opened.value;
+        }
+        return project;
+      })
+      .then(
+        (project) => ({ project, error: null }),
+        (error: unknown) => ({ project: null, error }),
+      );
+    switchingWorkspace.current = false;
+    if (appAtomRegistry.get(newChatDraftAtom) !== previous || hasContext()) return;
+    if (!result.project) {
+      alert(
+        m(msg("Could not sync workspace")),
+        errorDisplayMessage(result.error, m) ?? m(msg("This project is not loaded yet.")),
+      );
+      return;
+    }
+    setComposerDraftText(`${destination}:${threadRef.threadId}`, readComposerDraft(key).text);
+    setComposerDraftText(key, "");
+    selectThreadModel({ ...threadRef, environmentId: destination }, selection);
+    updateNewChat({
+      environmentId: destination,
+      projectId: result.project.id,
+      workspaceMode: "local",
+      baseBranch: null,
+      repositories: null,
+    });
+  };
+  const openSyncedModelPicker = () => {
+    if (!threadRef || switchingWorkspace.current) return;
+    openModelPickerForDraft({
+      environmentId: threadRef.environmentId,
+      projectId: project?.id ?? null,
+      selection: modelPicks.selection,
+      runtimeMode: modelPicks.runtimeMode,
+      onSelectModel: (selection) => selectThreadModel(threadRef, selection),
+      onUpdateRuntimeMode: (mode) => setComposerRuntimeMode(threadRef, mode),
+      syncedModels: remoteModels,
+      onSelectSyncedModel: (environmentId, selection) =>
+        void selectSyncedModel(environmentId, selection),
+    });
+  };
 
   const addProject = () => {
     dismissKeyboard();
@@ -230,6 +348,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
     attachments: ReadonlyArray<DraftAttachment>,
     mentions: OrchestrationMessageContext | undefined,
   ) => {
+    if (switchingWorkspace.current) return m(msg("Syncing workspace…"));
     if (submitting) return m(msg("Starting the thread…"));
     if (cloning) return m(msg("Wait for the project clone to finish."));
     const ready = environmentId !== null && readEnvironmentReady(environmentId);
@@ -536,6 +655,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
           placeholder={m(msg("Ask anything"))}
           accessory={accessory}
           onFocusChange={setFocused}
+          onOpenModelPicker={sharedPath === null ? undefined : openSyncedModelPicker}
           onSend={send}
         />
       )}

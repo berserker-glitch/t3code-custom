@@ -23026,5 +23026,32 @@
   "15cf1e5f6faf65ee": "Ninguna voz coincide.",
   "466fedece1f482ae": "Modelo",
   "b04d07a7e53f477b": "El modelo de OpenRouter que transcribe tu dictado.",
-  "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs",
+  "3480174dda5c1e40": "Usa la carpeta compartida del proyecto y quita el contexto de otro equipo antes de cambiar.",
+  "f902a9b1d3745c68": "No se pudo sincronizar el espacio de trabajo",
+  "c0368a568ad6b3e2": "Espacio de trabajo sincronizado",
+  "e64dc8dfed1bf729": "git github carpeta compartida directorio sincronización estado revisión equipos",
+  "e30216308218f01e": "Actualización necesaria",
+  "e8e47aa47f3ed89f": "Sin configurar",
+  "ef115591e2c5baa3": "En espera de la primera sincronización",
+  "1d095d46a6d14ca4": "Sincronizando",
+  "bc8a80b073b7c898": "Sincronizado",
+  "df77f42e14e64da4": ["Última sincronización: ", ["time"]],
+  "3a2f706ec9f262ea": "Sincronizando el espacio de trabajo…",
+  "6f6af6f39b6ff3de": "Espacio de trabajo sincronizado.",
+  "9e69b35aebd67979": "Error al sincronizar el espacio de trabajo.",
+  "157b4bb177d38678": "Todos los equipos coincidían en la última sincronización",
+  "350f88619df5b2e8": "Los equipos sincronizaron revisiones distintas",
+  "c425664117d696e5": "Estado de sincronización del espacio de trabajo",
+  "c285acb3ed23c612": "Conéctate para comprobar la sincronización",
+  "805cb2f4fbc6a025": "Repositorio privado de GitHub",
+  "1f36cf0999e372f4": "Ruta absoluta de la carpeta en este equipo",
+  "888ae4517a0f0172": "Guardar espacio de trabajo",
+  "1bb42d428fcb6392": "Sincronizar ahora",
+  "d2142baf4030d02d": "Detener la sincronización",
+  "942c8dc3da055c4e": [
+    "Usa el mismo repositorio privado de GitHub en cada equipo y elige una carpeta local en cada uno. Quienes tengan acceso de lectura al repositorio podrán leer esos archivos. Inicia sesión primero con ",
+    { "i": 1, "v": "v" },
+    " en cada equipo."
+  ]
 }

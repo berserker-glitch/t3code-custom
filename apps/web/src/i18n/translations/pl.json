@@ -24667,5 +24667,32 @@
   "15cf1e5f6faf65ee": "Żaden głos nie pasuje.",
   "466fedece1f482ae": "Model",
   "b04d07a7e53f477b": "Model OpenRouter, który transkrybuje Twoje dyktowanie.",
-  "e7099a2abf7a2773": "tts text to speech synteza mowy czytanie na głos czytaj mów głos odtwarzanie Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts text to speech synteza mowy czytanie na głos czytaj mów głos odtwarzanie Grok OpenRouter ElevenLabs",
+  "3480174dda5c1e40": "Przed przełączeniem użyj współdzielonego folderu projektu i usuń kontekst dołączony z innego komputera.",
+  "f902a9b1d3745c68": "Nie udało się zsynchronizować obszaru roboczego",
+  "c0368a568ad6b3e2": "Synchronizowany obszar roboczy",
+  "e64dc8dfed1bf729": "git github udostępniony folder katalog synchronizacja stan rewizja komputery",
+  "e30216308218f01e": "Wymagana aktualizacja",
+  "e8e47aa47f3ed89f": "Nie skonfigurowano",
+  "ef115591e2c5baa3": "Oczekiwanie na pierwszą synchronizację",
+  "1d095d46a6d14ca4": "Synchronizowanie",
+  "bc8a80b073b7c898": "Zsynchronizowano",
+  "df77f42e14e64da4": ["Ostatnia synchronizacja: ", ["time"]],
+  "3a2f706ec9f262ea": "Synchronizowanie obszaru roboczego…",
+  "6f6af6f39b6ff3de": "Zsynchronizowano obszar roboczy.",
+  "9e69b35aebd67979": "Synchronizacja obszaru roboczego nie powiodła się.",
+  "157b4bb177d38678": "Wszystkie komputery były zgodne podczas ostatniej synchronizacji",
+  "350f88619df5b2e8": "Komputery zsynchronizowały różne rewizje",
+  "c425664117d696e5": "Stan synchronizacji obszaru roboczego",
+  "c285acb3ed23c612": "Połącz, aby sprawdzić synchronizację",
+  "805cb2f4fbc6a025": "Prywatne repozytorium GitHub",
+  "1f36cf0999e372f4": "Ścieżka bezwzględna folderu na tym komputerze",
+  "888ae4517a0f0172": "Zapisz obszar roboczy",
+  "1bb42d428fcb6392": "Synchronizuj teraz",
+  "d2142baf4030d02d": "Zatrzymaj synchronizację",
+  "942c8dc3da055c4e": [
+    "Na każdym komputerze użyj tego samego prywatnego repozytorium GitHub i wybierz folder lokalny. Każda osoba z prawem odczytu repozytorium może czytać te pliki. Najpierw zaloguj się na każdym komputerze poleceniem ",
+    { "i": 1, "v": "v" },
+    "."
+  ]
 }

@@ -20,6 +20,10 @@ import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { relayEnvironmentDiscovery } from "../../state/relay";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useEnvironmentServerConfig } from "../../state/entities";
+import { projectEnvironment } from "../../state/projects";
+import { useEnvironmentQuery } from "../../state/query";
+import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
 import {
   applyShowcaseLocalEnvironmentDisplayUrls,
   resolveShowcaseEnvironmentUpdateDisplayUrl,
@@ -28,6 +32,49 @@ import {
 } from "../showcase/showcaseEnvironmentRows";
 
 const SHOWCASE_ENABLED = process.env.EXPO_PUBLIC_SHOWCASE === "1";
+
+function WorkspaceSyncRow({ environment }: { readonly environment: ConnectedEnvironmentSummary }) {
+  const gt = useGT();
+  const config = useEnvironmentServerConfig(environment.environmentId);
+  const supported = config?.environment.capabilities.syncedWorkspace === true;
+  const query = useEnvironmentQuery(
+    supported
+      ? projectEnvironment.workspaceSyncStatus({
+          environmentId: environment.environmentId,
+          input: {},
+        })
+      : null,
+  );
+  const value = query.data;
+  const label =
+    environment.connectionState !== "connected"
+      ? gt`Offline`
+      : !supported
+        ? gt`Update needed`
+        : !config?.settings.syncedWorkspace
+          ? gt`Not configured`
+          : value?.phase === "error"
+            ? gt`Needs attention`
+            : value?.phase === "synced"
+              ? gt`Synced`
+              : value?.phase === "syncing"
+                ? gt`Syncing`
+                : gt`Waiting for first sync`;
+  return (
+    <View className="gap-1 border-b border-border px-1 py-2">
+      <Text className="text-sm font-t3-bold">
+        {environment.environmentLabel} · {label}
+      </Text>
+      {value?.revision ? (
+        <Text className="text-xs text-foreground-muted">
+          {value.revision.slice(0, 8)} ·{" "}
+          {value.lastSyncedAt ? new Date(value.lastSyncedAt).toLocaleString() : ""}
+        </Text>
+      ) : null}
+      {value?.error ? <Text className="text-xs text-foreground-muted">{value.error}</Text> : null}
+    </View>
+  );
+}
 
 export function SettingsEnvironmentsRouteScreen() {
   const gt = useGT();
@@ -204,6 +251,16 @@ export function SettingsEnvironmentsRouteScreen() {
               }
             : {})}
         />
+        {connectedEnvironments.length > 0 ? (
+          <View className="my-5 gap-2">
+            <Text className="px-1 text-sm font-t3-bold">
+              <T>Workspace sync status</T>
+            </Text>
+            {connectedEnvironments.map((environment) => (
+              <WorkspaceSyncRow key={environment.environmentId} environment={environment} />
+            ))}
+          </View>
+        ) : null}
         <PullRequestRoutingSettings />
       </ScrollView>
     </SettingsScreen>

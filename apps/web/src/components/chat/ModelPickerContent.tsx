@@ -346,6 +346,8 @@ function WindowKeyDownListener({ onKeyDown }: { onKeyDown: (event: KeyboardEvent
 
 export const ModelPickerContent = memo(function ModelPickerContent(props: {
   environmentId: EnvironmentId | null;
+  remoteInstanceIds?: ReadonlySet<ProviderInstanceId> | undefined;
+  instanceEnvironmentLabels?: ReadonlyMap<ProviderInstanceId, string> | undefined;
   /** Keeps the open provider tab's catalog fresh for this directory. */
   workspaceCwd?: string | null;
   activeInstanceId: ProviderInstanceId;
@@ -466,7 +468,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const { scanning: workspaceModelsScanning } = useProviderWorkspaceSnapshotRefresh({
     environmentId: props.environmentId,
     gitCwd: props.workspaceCwd ?? null,
-    instanceId: selectedInstanceId === "favorites" ? undefined : selectedInstanceId,
+    instanceId:
+      selectedInstanceId === "favorites" || props.remoteInstanceIds?.has(selectedInstanceId)
+        ? undefined
+        : selectedInstanceId,
   });
   const favoritesSet = new Set(favorites.map((fav) => providerModelKey(fav.provider, fav.model)));
   const [expandedLegacyInstances, setExpandedLegacyInstances] = useState(
@@ -543,7 +548,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     }
     const resolvedModel = resolveSelectableModel(entry.driverKind, modelSlug, options);
     if (!resolvedModel) return null;
-    if (additive && onToggleModel) {
+    if (additive && onToggleModel && !props.remoteInstanceIds?.has(instanceId)) {
       onToggleModel(instanceId, resolvedModel);
     } else {
       onInstanceModelChange(instanceId, resolvedModel);
@@ -1237,7 +1242,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     unavailable={model.isUnavailable === true}
                     jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}
                     disabledReason={disabledReason}
-                    onToggleFavorite={toggleFavorite}
+                    environmentLabel={props.instanceEnvironmentLabels?.get(model.instanceId)}
+                    onToggleFavorite={
+                      props.remoteInstanceIds?.has(model.instanceId) ? undefined : toggleFavorite
+                    }
                   />
                 );
               }}

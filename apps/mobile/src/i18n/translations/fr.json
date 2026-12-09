@@ -13942,5 +13942,17 @@
   "56ef974c72b05473": "Prendre une photo",
   "b3e9819921187846": "Impossible d’ouvrir l’appareil photo.",
   "ee904ce2d9eb12e8": "Impossible de charger cette image.",
-  "3b4425712658dc07": "Autorisez T3 Code à ajouter des photos dans Réglages."
+  "3b4425712658dc07": "Autorisez T3 Code à ajouter des photos dans Réglages.",
+  "17b6b45384f557f6": "Retirez le contexte d’une autre machine avant de changer.",
+  "f902a9b1d3745c68": "Impossible de synchroniser l’espace de travail",
+  "3a2f706ec9f262ea": "Synchronisation de l’espace de travail…",
+  "e30216308218f01e": "Mise à jour nécessaire",
+  "e8e47aa47f3ed89f": "Non configuré",
+  "969c6dfdfacd5f51": "Action nécessaire",
+  "bc8a80b073b7c898": "Synchronisé",
+  "1d095d46a6d14ca4": "Synchronisation en cours",
+  "ef115591e2c5baa3": "En attente de la première synchronisation",
+  "41054a9aa9fb8a31": "État de la synchronisation de l’espace de travail",
+  "c425664117d696e5": "État de la synchronisation de l’espace de travail",
+  "3480174dda5c1e40": "Utilisez le dossier partagé du projet et retirez le contexte d’une autre machine avant de changer."
 }
