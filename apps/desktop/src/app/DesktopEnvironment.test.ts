@@ -40,12 +40,19 @@ const makeEnvironment = (
 describe("DesktopEnvironment", () => {
   it.effect("uses the packaged Windows server sidecar as the backend root", () =>
     Effect.gen(function* () {
-      const environment = yield* makeEnvironment({
-        platform: "win32",
-        isPackaged: true,
-        appPath: "/install/resources/app.asar",
-        resourcesPath: "/install/resources",
-      });
+      const environment = yield* makeEnvironment(
+        {
+          platform: "win32",
+          isPackaged: true,
+          appPath: "/install/resources/app.asar",
+          resourcesPath: "/install/resources",
+        },
+        { T3CODE_HOME: "/Users/alice/.t3" },
+      );
+
+      assert.equal(environment.baseDir, "/Users/alice/.t30");
+      assert.equal(environment.appUserModelId, "io.t30.desktop");
+      assert.equal(environment.displayName, "t30");
 
       assert.equal(environment.appRoot, "/install/resources/app.asar");
       assert.equal(environment.serverRoot, "/install/resources/server.asar");
@@ -68,8 +75,8 @@ describe("DesktopEnvironment", () => {
       );
       const production = yield* makeEnvironment();
 
-      assert.equal(development.stateDir, "/Users/alice/.t3/dev");
-      assert.equal(production.stateDir, "/Users/alice/.t3/userdata");
+      assert.equal(development.stateDir, "/Users/alice/.t30/dev");
+      assert.equal(production.stateDir, "/Users/alice/.t30/userdata");
     }),
   );
 });
