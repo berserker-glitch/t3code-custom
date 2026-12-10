@@ -145,8 +145,8 @@ function HostedPromptLinkLanding({
   const locale = useFormattingLocale();
   const summary = summarize(appPath, m, locale);
   const [remember, setRemember] = useState(false);
-  const deepLink = promptLinkDeepLink(appPath);
   const onPhone = /android|iphone|ipad/i.test(navigator.userAgent);
+  const deepLink = promptLinkDeepLink(appPath, onPhone ? "t3code" : "t30");
   const autoOpenedRef = useRef(false);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- redirects window.location to the app deep link once when the user chose to always open in the app

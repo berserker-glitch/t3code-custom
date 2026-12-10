@@ -173,7 +173,7 @@ export function TailscaleMeshSettings({
       ];
     }
     return found.value.environments.length === 0
-      ? [gt`No t30code servers answered over Tailscale HTTPS.`]
+      ? [gt`No t30 servers answered over Tailscale HTTPS.`]
       : [];
   };
 
@@ -278,7 +278,7 @@ export function TailscaleMeshSettings({
       title={title}
       description={
         <T>
-          Find t30code machines on Tailscale HTTPS. Full-access links let agents on each selected
+          Find t30 machines on Tailscale HTTPS. Full-access links let agents on each selected
           machine work on every other selected machine.
         </T>
       }

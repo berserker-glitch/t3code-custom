@@ -23132,7 +23132,7 @@
   "75865d26550e79d3": "Tailscale-Mesh",
   "d791aa0952c17028": "Tailnet Geräte finden verknüpfte Rechner Vollzugriff",
   "89c10cbc289f6147": "Tailscale-Geräte konnten nicht gefunden werden.",
-  "70da36a3f33c61a8": "Kein t30code-Server hat über Tailscale-HTTPS geantwortet.",
+  "0224552d2913d25c": "Kein t30-Server hat über Tailscale-HTTPS geantwortet.",
   "6561dcdc0ff28ba9": ["Verknüpfungen konnten auf ", ["machine"], " nicht aktiviert werden."],
   "f708d533aa862296": [
     "Automatische Importe konnten auf ",
@@ -23149,7 +23149,7 @@
   "fe7a5ca1c6b9f537": "Automatische Importe für die gewählten Geräte gestoppt.",
   "4a782643180e293e": "Bereit zum Verknüpfen",
   "65cc15382cc0ff4a": "Zugriff wird geprüft",
-  "862b0905cf9a2503": "Finde t30code-Geräte über Tailscale-HTTPS. Verknüpfungen mit Vollzugriff erlauben Agenten auf jedem gewählten Gerät, auf allen anderen gewählten Geräten zu arbeiten.",
+  "cf2a8366ea59d8e5": "Finde t30-Geräte über Tailscale-HTTPS. Verknüpfungen mit Vollzugriff erlauben Agenten auf jedem gewählten Gerät, auf allen anderen gewählten Geräten zu arbeiten.",
   "cc7089d2060d3bbc": "Geräte finden und importieren",
   "62068e33634deb26": "Gerät koppeln",
   "10b95cb559a692c4": "Mesh mit Vollzugriff erstellen",

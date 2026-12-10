@@ -24698,7 +24698,7 @@
   "75865d26550e79d3": "Siatka Tailscale",
   "d791aa0952c17028": "tailnet wykrywanie połączone maszyny pełny dostęp",
   "89c10cbc289f6147": "Nie udało się znaleźć maszyn w Tailscale.",
-  "70da36a3f33c61a8": "Żaden serwer t30code nie odpowiedział przez Tailscale HTTPS.",
+  "0224552d2913d25c": "Żaden serwer t30 nie odpowiedział przez Tailscale HTTPS.",
   "6561dcdc0ff28ba9": ["Nie udało się włączyć połączeń na maszynie ", ["machine"], "."],
   "f708d533aa862296": [
     "Nie udało się włączyć automatycznego importu na maszynie ",
@@ -24720,7 +24720,7 @@
   "fe7a5ca1c6b9f537": "Zatrzymano automatyczny import dla wybranych maszyn.",
   "4a782643180e293e": "Gotowa do połączenia",
   "65cc15382cc0ff4a": "Sprawdzanie dostępu",
-  "862b0905cf9a2503": "Znajdź maszyny t30code przez Tailscale HTTPS. Połączenia z pełnym dostępem pozwalają agentom każdej wybranej maszyny pracować na wszystkich pozostałych wybranych maszynach.",
+  "cf2a8366ea59d8e5": "Znajdź maszyny t30 przez Tailscale HTTPS. Połączenia z pełnym dostępem pozwalają agentom każdej wybranej maszyny pracować na wszystkich pozostałych wybranych maszynach.",
   "cc7089d2060d3bbc": "Znajdź i zaimportuj maszyny",
   "62068e33634deb26": "Sparuj maszynę",
   "10b95cb559a692c4": "Utwórz siatkę z pełnym dostępem",
