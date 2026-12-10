@@ -22902,5 +22902,27 @@
     "Använd samma privata GitHub-repository på alla datorer och välj en lokal mapp på varje dator. Alla med läsbehörighet till repositoryt kan läsa filerna. Logga först in med ",
     { "i": 1, "v": "v" },
     " på varje dator."
-  ]
+  ],
+  "75865d26550e79d3": "Tailscale-mesh",
+  "d791aa0952c17028": "tailnet hitta länkade datorer full åtkomst",
+  "89c10cbc289f6147": "Det gick inte att hitta datorer i Tailscale.",
+  "70da36a3f33c61a8": "Ingen t30code-server svarade över Tailscale HTTPS.",
+  "6561dcdc0ff28ba9": ["Det gick inte att aktivera länkar på ", ["machine"], "."],
+  "f708d533aa862296": ["Det gick inte att aktivera automatisk import på ", ["machine"], "."],
+  "9d47bfa86d9da37c": [
+    ["linked"],
+    " av ",
+    ["expected"],
+    " länkar med full åtkomst har konfigurerats."
+  ],
+  "a2f3b7a533c9f8d0": ["Det gick inte att stoppa automatisk import på ", ["machine"], "."],
+  "fe7a5ca1c6b9f537": "Automatisk import har stoppats för de valda datorerna.",
+  "4a782643180e293e": "Redo att länkas",
+  "65cc15382cc0ff4a": "Kontrollerar åtkomst",
+  "862b0905cf9a2503": "Hitta t30code-datorer över Tailscale HTTPS. Länkar med full åtkomst låter agenter på varje vald dator arbeta på alla andra valda datorer.",
+  "cc7089d2060d3bbc": "Hitta och importera datorer",
+  "62068e33634deb26": "Parkoppla dator",
+  "10b95cb559a692c4": "Skapa mesh med full åtkomst",
+  "27b7122384fe8fa1": "Stoppa automatisk import",
+  "a7c4351b323e5005": "Konfigurerar de valda datorerna…"
 }

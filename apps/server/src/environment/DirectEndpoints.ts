@@ -1,7 +1,13 @@
-import type { ServerDirectEndpoint } from "@t3tools/contracts";
+import {
+  PeerLinkError,
+  type ServerDirectEndpoint,
+  type TailnetEnvironment,
+} from "@t3tools/contracts";
 import {
   buildTailscaleHttpsBaseUrl,
   probeTailscaleHttpsEndpoint,
+  readTailscaleEnvironmentDescriptor,
+  readTailscalePeerHosts,
   readTailscaleStatus,
 } from "@t3tools/tailscale";
 import * as Context from "effect/Context";
@@ -43,6 +49,7 @@ export class DirectEndpoints extends Context.Service<
   {
     readonly resolveAvailable: () => Effect.Effect<ReadonlyArray<ServerDirectEndpoint>>;
     readonly resolve: () => Effect.Effect<ReadonlyArray<ServerDirectEndpoint>>;
+    readonly discoverTailnet: () => Effect.Effect<ReadonlyArray<TailnetEnvironment>, PeerLinkError>;
   }
 >()("t3/environment/DirectEndpoints") {}
 
@@ -247,8 +254,43 @@ export const make = Effect.gen(function* () {
     return yield* resolveAvailable();
   });
 
+  const discoverTailnet = Effect.fn("DirectEndpoints.discoverTailnet")(function* () {
+    const unavailable = new PeerLinkError({
+      reason: "unreachable",
+      message: "Start Tailscale and enable MagicDNS on this machine to find its peers.",
+    });
+    const hosts = yield* readTailscalePeerHosts.pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.mapError(() => unavailable),
+    );
+    if (hosts === null) return yield* unavailable;
+    const endpoints = [
+      buildTailscaleHttpsBaseUrl({
+        magicDnsName: hosts.self,
+        servePort: config.tailscaleServePort,
+      }),
+      ...hosts.peers.map((magicDnsName) => buildTailscaleHttpsBaseUrl({ magicDnsName })),
+    ];
+    const answers = yield* Effect.forEach(
+      endpoints,
+      (httpBaseUrl, index) =>
+        readTailscaleEnvironmentDescriptor(httpBaseUrl, "5 seconds").pipe(
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+          Effect.map((descriptor): TailnetEnvironment | null => {
+            const peer = Option.getOrNull(descriptor);
+            return peer !== null && (index !== 0 || peer.environmentId === environmentId)
+              ? { environmentId: peer.environmentId, label: peer.label, httpBaseUrl }
+              : null;
+          }),
+        ),
+      { concurrency: 6 },
+    );
+    return answers.filter((answer) => answer !== null);
+  });
+
   return DirectEndpoints.of({
     resolveAvailable,
+    discoverTailnet,
     resolve: Effect.fn("DirectEndpoints.resolve")(function () {
       return resolve;
     }),
@@ -263,7 +305,7 @@ export const layer = Layer.effect(DirectEndpoints, make);
  * and a fresh bound scan ends first. `settled` delivers the full result later.
  */
 export const startDiscovery = Effect.fn("DirectEndpoints.startDiscovery")(function* (
-  service: DirectEndpoints["Service"],
+  service: Pick<DirectEndpoints["Service"], "resolve" | "resolveAvailable">,
 ) {
   const discovery = yield* Effect.forkScoped(
     service.resolve().pipe(Effect.catchCause(() => service.resolveAvailable())),

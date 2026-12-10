@@ -1,9 +1,11 @@
-import { EnvironmentId, PeerLinkError } from "@t3tools/contracts";
+import { EnvironmentId, PeerLinkError, type PeerLinkSummary } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
 
 import { linkBackOffer, linkBatchCandidates, linkBatchSummary, runLinkBatch } from "./linkBatch.ts";
 import type { LinkableMachine } from "./linkRequest.ts";
+import { missingTailscaleMeshLinks } from "./state/tailscaleMesh.ts";
 
 const machine = (name: string, overrides: Partial<LinkableMachine> = {}): LinkableMachine => ({
   environmentId: EnvironmentId.make(`environment-${name}`),
@@ -16,6 +18,73 @@ const machine = (name: string, overrides: Partial<LinkableMachine> = {}): Linkab
   ...overrides,
 });
 const id = (name: string) => EnvironmentId.make(`environment-${name}`);
+
+describe("Tailscale mesh", () => {
+  const members = ["a", "b", "c", "d"].map((label) => ({
+    label,
+    environmentId: id(label),
+    httpBaseUrl: `https://${label}.example.ts.net`,
+  }));
+  const keys = (edges: ReturnType<typeof missingTailscaleMeshLinks>) =>
+    edges.map(({ source, destination }) => `${source.label}${destination.label}`);
+
+  it("links every pair both ways and only adds missing directions when another machine joins", () => {
+    const three = members.slice(0, 3);
+    const initial = missingTailscaleMeshLinks(three, new Map());
+    expect(keys(initial)).toEqual(["ab", "ac", "ba", "bc", "ca", "cb"]);
+    expect(missingTailscaleMeshLinks(members, new Map())).toHaveLength(12);
+    const time = DateTime.makeUnsafe("2026-12-10T00:00:00Z");
+    const linked = new Map(
+      three.map((source) => [
+        source.environmentId,
+        three
+          .filter((destination) => destination !== source)
+          .map((destination): PeerLinkSummary => ({
+            environmentId: destination.environmentId,
+            label: destination.label,
+            urls: [destination.httpBaseUrl],
+            access: "full-access",
+            linkedAt: time,
+            expiresAt: time,
+            lastReachedAt: time,
+            lastError: null,
+            status: "reachable",
+          })),
+      ]),
+    );
+    expect(keys(missingTailscaleMeshLinks(members, linked))).toEqual([
+      "ad",
+      "bd",
+      "cd",
+      "da",
+      "db",
+      "dc",
+    ]);
+  });
+
+  it("skips HTTP, other tailnets, and duplicate environment IDs", () => {
+    const [first, second, third, fourth] = members as [
+      (typeof members)[number],
+      (typeof members)[number],
+      (typeof members)[number],
+      (typeof members)[number],
+    ];
+    expect(
+      keys(
+        missingTailscaleMeshLinks(
+          [
+            first,
+            second,
+            second,
+            { ...third, httpBaseUrl: "http://c.example.ts.net" },
+            { ...fourth, httpBaseUrl: "https://d.other.ts.net" },
+          ],
+          new Map(),
+        ),
+      ),
+    ).toEqual(["ab", "ba"]);
+  });
+});
 
 describe("linkBatchCandidates", () => {
   it("offers only machines the client can mint a code on and has an address for", () => {

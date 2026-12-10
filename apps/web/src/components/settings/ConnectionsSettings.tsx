@@ -60,6 +60,7 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { usePeerLinkHosts } from "~/state/peerLinks";
 import { LoadBalancingSettings } from "./LoadBalancingSettings";
 import { SyncedWorkspaceSettings } from "./SyncedWorkspaceSettings";
+import { TailscaleMeshSettings } from "./TailscaleMeshSettings";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
 import { Input } from "../ui/input";
 import {
@@ -1982,6 +1983,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             />
           ))
         : null}
+      <TailscaleMeshSettings environments={environments} onPair={openAddEnvironment} />
       <SyncedWorkspaceSettings
         environments={environments}
         peerLinkHostIds={peerLinkHosts.map((environment) => environment.environmentId)}

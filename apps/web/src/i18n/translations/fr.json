@@ -23164,5 +23164,22 @@
     "Utilisez le même dépôt GitHub privé sur chaque machine et choisissez un dossier local sur chacune. Les personnes ayant accès en lecture au dépôt peuvent lire ces fichiers. Connectez-vous d’abord sur chaque machine avec ",
     { "i": 1, "v": "v" },
     "."
-  ]
+  ],
+  "75865d26550e79d3": "Maillage Tailscale",
+  "d791aa0952c17028": "tailnet découvrir machines liées accès complet",
+  "89c10cbc289f6147": "Impossible de trouver des machines Tailscale.",
+  "70da36a3f33c61a8": "Aucun serveur t30code n’a répondu via HTTPS sur Tailscale.",
+  "6561dcdc0ff28ba9": ["Impossible d’activer les liens sur ", ["machine"], "."],
+  "f708d533aa862296": ["Impossible d’activer les imports automatiques sur ", ["machine"], "."],
+  "9d47bfa86d9da37c": [["linked"], " liens avec accès complet configurés sur ", ["expected"], "."],
+  "a2f3b7a533c9f8d0": ["Impossible d’arrêter les imports automatiques sur ", ["machine"], "."],
+  "fe7a5ca1c6b9f537": "Les imports automatiques sont arrêtés pour les machines sélectionnées.",
+  "4a782643180e293e": "Prêt à relier",
+  "65cc15382cc0ff4a": "Vérification de l’accès",
+  "862b0905cf9a2503": "Trouvez vos machines t30code via HTTPS sur Tailscale. Les liens avec accès complet permettent aux agents de chaque machine sélectionnée de travailler sur toutes les autres.",
+  "cc7089d2060d3bbc": "Trouver et importer des machines",
+  "62068e33634deb26": "Associer la machine",
+  "10b95cb559a692c4": "Créer un maillage avec accès complet",
+  "27b7122384fe8fa1": "Arrêter les imports automatiques",
+  "a7c4351b323e5005": "Configuration des machines sélectionnées…"
 }

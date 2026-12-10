@@ -1,5 +1,6 @@
 import { ConnectionOnboarding } from "@t3tools/client-runtime/connection";
 import { createEnvironmentPresentationAtoms } from "@t3tools/client-runtime/state/presentation";
+import { createTailscaleMeshImportAtom } from "@t3tools/client-runtime/state/tailscale-mesh";
 import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   createEnvironmentShellAtoms,
@@ -19,6 +20,11 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   stateAtom: environmentCatalog.stateAtom,
   serverConfigValueAtom: serverEnvironment.configValueAtom,
 });
+
+export const tailscaleMeshImportsAtom = createTailscaleMeshImportAtom(
+  connectionAtomRuntime,
+  environmentPresentations.presentationsAtom,
+);
 
 export const environmentShell = createEnvironmentShellAtoms(connectionAtomRuntime);
 export const environmentSnapshotAtom = createEnvironmentSnapshotAtom(environmentShell.stateAtom);

@@ -364,6 +364,10 @@
       "types": "./src/state/peerLinks.ts",
       "default": "./src/state/peerLinks.ts"
     },
+    "./state/tailscale-mesh": {
+      "types": "./src/state/tailscaleMesh.ts",
+      "default": "./src/state/tailscaleMesh.ts"
+    },
     "./state/environmentHttpAuth": {
       "types": "./src/state/environmentHttpAuth.ts",
       "default": "./src/state/environmentHttpAuth.ts"

@@ -36,6 +36,7 @@ import {
   PeerLinkRequestError,
   ThreadHandoffError,
   PeerLinkSummary,
+  TailnetEnvironment,
   PeerLinkThreadHistoryInput,
   PeerLinkSubscribeThreadInput,
   PeerLinkThreadItemInput,
@@ -642,6 +643,7 @@ export const WS_METHODS = {
   serverGetDatabaseStorage: "server.getDatabaseStorage",
   serverReclaimDatabaseSpace: "server.reclaimDatabaseSpace",
   peerLinksList: "peerLinks.list",
+  peerLinksDiscoverTailnet: "peerLinks.discoverTailnet",
   peerLinksNames: "peerLinks.names",
   threadHandoffOptions: "threadHandoff.options",
   threadHandoffStart: "threadHandoff.start",
@@ -1093,6 +1095,12 @@ const WsPeerLinksListRpc = Rpc.make(WS_METHODS.peerLinksList, {
 const WsPeerLinksNamesRpc = Rpc.make(WS_METHODS.peerLinksNames, {
   payload: Schema.Struct({}),
   success: Schema.Struct({ links: Schema.Array(PeerLinkName) }),
+  error: Schema.Union([PeerLinkError, EnvironmentAuthorizationError]),
+});
+
+const WsPeerLinksDiscoverTailnetRpc = Rpc.make(WS_METHODS.peerLinksDiscoverTailnet, {
+  payload: Schema.Struct({}),
+  success: Schema.Struct({ environments: Schema.Array(TailnetEnvironment) }),
   error: Schema.Union([PeerLinkError, EnvironmentAuthorizationError]),
 });
 
@@ -2761,6 +2769,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerReclaimDatabaseSpaceRpc,
   WsServerUpdateSettingsRpc,
   WsPeerLinksListRpc,
+  WsPeerLinksDiscoverTailnetRpc,
   WsPeerLinksNamesRpc,
   WsThreadHandoffOptionsRpc,
   WsThreadHandoffStartRpc,

@@ -170,8 +170,18 @@ export class PeerLinkThreadReadError extends Schema.TaggedError<PeerLinkThreadRe
 ) {}
 
 /** A client of this environment asks to pair with one it links to, without typing a code. */
-export const PeerLinkClientPairingInput = Schema.Struct({ environmentId: EnvironmentId });
+export const PeerLinkClientPairingInput = Schema.Struct({
+  environmentId: EnvironmentId,
+  tailscaleHttpsOnly: Schema.optionalKey(Schema.Boolean),
+});
 export type PeerLinkClientPairingInput = typeof PeerLinkClientPairingInput.Type;
+
+export const TailnetEnvironment = Schema.Struct({
+  environmentId: EnvironmentId,
+  label: Schema.String,
+  httpBaseUrl: TrimmedNonEmptyString,
+});
+export type TailnetEnvironment = typeof TailnetEnvironment.Type;
 
 /**
  * A client of this environment asks it for a pairing code from one it links to, to link another

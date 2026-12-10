@@ -10,6 +10,7 @@ import {
   PeerLinkError,
   type PeerLinkLinkPairingInput,
 } from "@t3tools/contracts";
+import { tailscaleHttpsOrigin } from "@t3tools/shared/hostClassification";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -17,6 +18,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
@@ -160,6 +162,9 @@ const make = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
   const httpClient = yield* HttpClient.HttpClient;
+  const httpsClient = HttpClient.transform(httpClient, (response) =>
+    Effect.provideService(response, FetchHttpClient.RequestInit, { redirect: "manual" }),
+  );
 
   /** What this environment's Connections calls the client that asked. */
   const clientLabelOf = (sessionId: AuthSessionId) =>
@@ -174,7 +179,7 @@ const make = Effect.gen(function* () {
 
   /** Asks the linked environment for a pairing; `payload` says for whom. */
   const ask = Effect.fn("PeerClientPairing.ask")(function* (
-    input: { readonly environmentId: PeerLinkClientPairingInput["environmentId"] },
+    input: PeerLinkClientPairingInput,
     sessionId: AuthSessionId,
     payload: (clientLabel: string) => PeerLinkClientPairingRequest,
   ) {
@@ -191,7 +196,10 @@ const make = Effect.gen(function* () {
         message: "This environment is no longer linked to that one.",
       });
     }
-    const { environmentId, label, urls, access, expiresAt } = stored.value;
+    const { environmentId, label, access, expiresAt } = stored.value;
+    const urls = input.tailscaleHttpsOnly
+      ? stored.value.urls.filter(tailscaleHttpsOrigin)
+      : stored.value.urls;
     if (DateTime.isLessThanOrEqualTo(expiresAt, yield* DateTime.now)) {
       return yield* new PeerLinkError({
         reason: "expired",
@@ -210,7 +218,9 @@ const make = Effect.gen(function* () {
     });
     // The linked environment refuses this too; asking would only spend a round trip.
     if (access !== "full-access") return unsupported("link_access");
-    const resolved = yield* links.resolve(input.environmentId).pipe(Effect.option);
+    const resolved = yield* links
+      .resolve(input.environmentId, input.tailscaleHttpsOnly)
+      .pipe(Effect.option);
     if (Option.isNone(resolved)) return unsupported("unreachable");
     const peer = resolved.value;
     const request = payload(yield* clientLabelOf(sessionId));
@@ -222,7 +232,10 @@ const make = Effect.gen(function* () {
       return unsupported("version", peer.link.label);
     }
     const api = yield* HttpApiClient.make(ClientPairingApi, { baseUrl: peer.url }).pipe(
-      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.provideService(
+        HttpClient.HttpClient,
+        input.tailscaleHttpsOnly ? httpsClient : httpClient,
+      ),
     );
     return yield* api.peerLink
       .clientPairing({

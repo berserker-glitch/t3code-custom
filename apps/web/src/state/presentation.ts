@@ -4,12 +4,14 @@ import {
   createEnvironmentPresentationAtoms,
   createEnvironmentSummaryAtoms,
 } from "@t3tools/client-runtime/state/presentation";
+import { createTailscaleMeshImportAtom } from "@t3tools/client-runtime/state/tailscale-mesh";
 import type { EnvironmentId, HostPressure, ServerConfig } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import { shallow } from "zustand/shallow";
 
 import { environmentCatalog } from "../connection/catalog";
+import { connectionAtomRuntime } from "../connection/runtime";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
 import { expectsPrimaryEnvironment } from "./shell";
 
@@ -28,6 +30,11 @@ export const environmentPresentations = createEnvironmentPresentationAtoms({
   stateAtom: environmentCatalog.stateAtom,
   serverConfigValueAtom: presentationConfigAtom,
 });
+
+export const tailscaleMeshImportsAtom = createTailscaleMeshImportAtom(
+  connectionAtomRuntime,
+  environmentPresentations.presentationsAtom,
+);
 
 // Host telemetry replaces the config on every sample. Only pressure widgets read the samples.
 export const environmentHostPressureAtom = Atom.make((get) => {

@@ -23053,5 +23053,35 @@
     "Usa el mismo repositorio privado de GitHub en cada equipo y elige una carpeta local en cada uno. Quienes tengan acceso de lectura al repositorio podrán leer esos archivos. Inicia sesión primero con ",
     { "i": 1, "v": "v" },
     " en cada equipo."
-  ]
+  ],
+  "75865d26550e79d3": "Malla de Tailscale",
+  "d791aa0952c17028": "tailnet detectar equipos vinculados acceso completo",
+  "89c10cbc289f6147": "No se pudo encontrar ningún equipo de Tailscale.",
+  "70da36a3f33c61a8": "Ningún servidor de t30code respondió por HTTPS de Tailscale.",
+  "6561dcdc0ff28ba9": ["No se pudieron habilitar los vínculos en ", ["machine"], "."],
+  "f708d533aa862296": [
+    "No se pudieron habilitar las importaciones automáticas en ",
+    ["machine"],
+    "."
+  ],
+  "9d47bfa86d9da37c": [
+    ["linked"],
+    " de ",
+    ["expected"],
+    " vínculos con acceso completo configurados."
+  ],
+  "a2f3b7a533c9f8d0": [
+    "No se pudieron detener las importaciones automáticas en ",
+    ["machine"],
+    "."
+  ],
+  "fe7a5ca1c6b9f537": "Se detuvieron las importaciones automáticas en los equipos seleccionados.",
+  "4a782643180e293e": "Listo para vincular",
+  "65cc15382cc0ff4a": "Comprobando acceso",
+  "862b0905cf9a2503": "Encuentra equipos con t30code mediante HTTPS de Tailscale. Con los vínculos de acceso completo, los agentes de cada equipo seleccionado pueden trabajar en los demás.",
+  "cc7089d2060d3bbc": "Buscar e importar equipos",
+  "62068e33634deb26": "Emparejar equipo",
+  "10b95cb559a692c4": "Crear malla con acceso completo",
+  "27b7122384fe8fa1": "Detener importaciones automáticas",
+  "a7c4351b323e5005": "Configurando los equipos seleccionados…"
 }

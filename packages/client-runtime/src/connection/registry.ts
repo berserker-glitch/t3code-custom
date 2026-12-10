@@ -105,10 +105,8 @@ export class EnvironmentRegistry extends Context.Service<
     readonly networkStatus: SubscriptionRef.SubscriptionRef<NetworkStatus>;
     readonly start: Effect.Effect<void>;
     /**
-     * Succeeds with `false` and changes nothing for a platform-managed environment. `adopt` is the
-     * `relayGeneration` of a T3 Connect listing: it skips an environment saved or removed here, or a
-     * listing a later sign-out ended. `knownAddressOnly` fails like `assertKnownAddress`. Every
-     * route takes the registration's label, the name its server reported.
+     * Platform-managed environments return `false`. `knownAddressOnly` checks the saved route.
+     * `adopt` requires a live relay listing. Both `adopt` and `onlyNew` skip saved or removed entries.
      */
     readonly register: (
       registration: ConnectionRegistration,
@@ -116,6 +114,7 @@ export class EnvironmentRegistry extends Context.Service<
         readonly knownAddressOnly?: boolean;
         readonly sshTunnelClaim?: string;
         readonly adopt?: number;
+        readonly onlyNew?: boolean;
       },
     ) => Effect.Effect<boolean, Persistence.ConnectionPersistenceError | ConnectionBlockedError>;
     /** Counts sign-out cleanups, each of which ends the T3 Connect listings before it. */
@@ -600,6 +599,7 @@ export const make = Effect.gen(function* () {
       readonly knownAddressOnly?: boolean;
       readonly sshTunnelClaim?: string;
       readonly adopt?: number;
+      readonly onlyNew?: boolean;
     },
   ) {
     const registered = connectionRegistrationCatalogEntry(registration);
@@ -618,10 +618,9 @@ export const make = Effect.gen(function* () {
         }
         const previous = (yield* SubscriptionRef.get(entries)).get(environmentId);
         if (
-          options?.adopt !== undefined &&
-          (options.adopt !== (yield* Ref.get(relayGeneration)) ||
-            previous !== undefined ||
-            (yield* storage.listRemoved).includes(environmentId))
+          (options?.adopt !== undefined && options.adopt !== (yield* Ref.get(relayGeneration))) ||
+          ((options?.adopt !== undefined || options?.onlyNew === true) &&
+            (previous !== undefined || (yield* storage.listRemoved).includes(environmentId)))
         ) {
           return false;
         }

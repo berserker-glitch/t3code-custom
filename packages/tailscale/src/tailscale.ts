@@ -1,7 +1,11 @@
 import { ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
-import { isLocalLoopbackHost, normalizeHostname } from "@t3tools/shared/hostClassification";
+import {
+  isLocalLoopbackHost,
+  normalizeHostname,
+  tailscaleHttpsOrigin,
+} from "@t3tools/shared/hostClassification";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -9,6 +13,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 export const DEFAULT_TAILSCALE_SERVE_PORT = 443;
@@ -307,6 +312,53 @@ const readTailscaleOutput = Effect.fn("tailscale.readTailscaleOutput")(function*
 
 export const readTailscaleStatus = readTailscaleOutput("status", ["status", "--json"]).pipe(
   Effect.flatMap(parseTailscaleStatus),
+);
+
+const decodeTailscalePeerHosts = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      ...TailscaleStatusJson.fields,
+      Peer: Schema.optional(
+        Schema.NullOr(
+          Schema.Record(
+            Schema.String,
+            Schema.Struct({
+              DNSName: Schema.optional(Schema.Unknown),
+              Online: Schema.optional(Schema.Unknown),
+            }),
+          ),
+        ),
+      ),
+    }),
+  ),
+);
+
+export const parseTailscalePeerHosts = (raw: string) =>
+  decodeTailscalePeerHosts(raw).pipe(
+    Effect.mapError((cause) => new TailscaleStatusParseError({ cause })),
+    Effect.map((status) => {
+      const self = normalizeMagicDnsName(status)?.toLowerCase() ?? null;
+      const origin = self === null ? null : tailscaleHttpsOrigin(`https://${self}`);
+      if (status.BackendState !== "Running" || self === null || origin === null) return null;
+      const suffix = self.slice(self.indexOf("."));
+      const peers = new Set<string>();
+      for (const peer of Object.values(status.Peer ?? {})) {
+        if (typeof peer.DNSName !== "string" || peer.Online === false) continue;
+        const name = normalizeHostname(peer.DNSName.trim());
+        if (
+          name !== self &&
+          name.slice(name.indexOf(".")) === suffix &&
+          tailscaleHttpsOrigin(`https://${name}`)
+        ) {
+          peers.add(name);
+        }
+      }
+      return { self, peers: [...peers].toSorted() };
+    }),
+  );
+
+export const readTailscalePeerHosts = readTailscaleOutput("status", ["status", "--json"]).pipe(
+  Effect.flatMap(parseTailscalePeerHosts),
 );
 
 const TailscaleExitNodeJson = Schema.Struct({
@@ -895,23 +947,30 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
   );
 });
 
+export const readTailscaleEnvironmentDescriptor = Effect.fn("tailscale.readEnvironmentDescriptor")(
+  function* (baseUrl: string, timeout?: Duration.Input) {
+    const client = yield* HttpClient.HttpClient;
+    return yield* Effect.gen(function* () {
+      const url = new URL("/.well-known/t3/environment", baseUrl);
+      const response = yield* client
+        .execute(HttpClientRequest.get(url.toString()))
+        .pipe(
+          Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+          Effect.flatMap(HttpClientResponse.filterStatusOk),
+        );
+      return yield* HttpClientResponse.schemaBodyJson(ExecutionEnvironmentDescriptor)(response);
+    }).pipe(Effect.timeoutOption(timeout ?? TAILSCALE_PROBE_TIMEOUT));
+  },
+  Effect.orElseSucceed(() => Option.none<ExecutionEnvironmentDescriptor>()),
+);
+
 export const probeTailscaleHttpsEndpoint = Effect.fn("tailscale.probeTailscaleHttpsEndpoint")(
   function* (input: {
     readonly baseUrl: string;
     readonly environmentId: string;
     readonly timeout?: Duration.Input;
   }) {
-    const client = yield* HttpClient.HttpClient;
-    const descriptor = yield* Effect.gen(function* () {
-      const url = new URL("/.well-known/t3/environment", input.baseUrl);
-      const response = yield* client
-        .execute(HttpClientRequest.get(url.toString()))
-        .pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
-      // Another app or another T3 server can hold the Serve port; only our own descriptor counts.
-      return yield* HttpClientResponse.schemaBodyJson(ExecutionEnvironmentDescriptor)(response);
-    }).pipe(Effect.timeoutOption(input.timeout ?? TAILSCALE_PROBE_TIMEOUT));
-
+    const descriptor = yield* readTailscaleEnvironmentDescriptor(input.baseUrl, input.timeout);
     return Option.isSome(descriptor) && descriptor.value.environmentId === input.environmentId;
   },
-  Effect.orElseSucceed(() => false),
 );

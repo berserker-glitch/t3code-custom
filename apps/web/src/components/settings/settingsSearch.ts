@@ -1583,6 +1583,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("add pair backend host code ssh config agent tunnel saved t3 connect")],
   },
   {
+    id: "tailscale-mesh",
+    title: msg("Tailscale mesh"),
+    to: "/settings/connections",
+    searchTerms: [msg("tailnet discovery full access linked machines")],
+  },
+  {
     id: "synced-workspace",
     title: msg("Synced workspace"),
     to: "/settings/connections",

@@ -175,6 +175,7 @@ function layerPairingOnboarding(
     Layer.mock(Persistence.ConnectionTargetStore)({
       list: Effect.succeed([]),
       listDisabled: Effect.succeed([]),
+      listRemoved: Effect.succeed([]),
       listPinned: Effect.succeed([]),
     }),
     Layer.mock(Persistence.ConnectionRegistrationStore)({
@@ -620,6 +621,31 @@ describe("connection onboarding", () => {
       ]);
     }),
   );
+
+  it.effect("imports a mesh peer only by Tailscale HTTPS and never follows redirects", () => {
+    const calls: Array<{ readonly url: string; readonly init: RequestInit }> = [];
+    return Effect.gen(function* () {
+      const onboarding = yield* Onboarding.ConnectionOnboarding;
+      const input = {
+        pairingCode: "one-time-code",
+        expectedEnvironmentId: PAIRED_ENVIRONMENT_ID,
+        tailscaleMesh: true as const,
+      };
+      const failure = yield* onboarding
+        .registerPairing({ ...input, host: "http://peer.tail.ts.net" })
+        .pipe(Effect.flip);
+      expect(failure).toMatchObject({ reason: "configuration" });
+      expect(calls).toEqual([]);
+
+      expect(
+        yield* onboarding.registerPairing({ ...input, host: "https://peer.tail.ts.net" }),
+      ).toBe(PAIRED_ENVIRONMENT_ID);
+      expect(calls.map(({ url, init }) => [url, init.redirect])).toEqual([
+        ["https://peer.tail.ts.net/.well-known/t3/environment", "manual"],
+        ["https://peer.tail.ts.net/oauth/token", "manual"],
+      ]);
+    }).pipe(Effect.provide(layerPairingOnboarding(undefined, calls)));
+  });
 
   it.effect("updates a bearer address while preserving the name, credential and identity", () =>
     Effect.gen(function* () {

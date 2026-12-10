@@ -23069,5 +23069,27 @@
     "Use o mesmo repositório privado do GitHub em todas as máquinas e escolha uma pasta local em cada uma. Quem tem acesso de leitura ao repositório pode ler esses arquivos. Primeiro, entre em cada máquina com ",
     { "i": 1, "v": "v" },
     "."
-  ]
+  ],
+  "75865d26550e79d3": "Malha Tailscale",
+  "d791aa0952c17028": "tailnet descobrir máquinas vinculadas acesso total",
+  "89c10cbc289f6147": "Não foi possível encontrar máquinas no Tailscale.",
+  "70da36a3f33c61a8": "Nenhum servidor t30code respondeu pelo HTTPS do Tailscale.",
+  "6561dcdc0ff28ba9": ["Não foi possível ativar vínculos em ", ["machine"], "."],
+  "f708d533aa862296": ["Não foi possível ativar a importação automática em ", ["machine"], "."],
+  "9d47bfa86d9da37c": [
+    ["linked"],
+    " de ",
+    ["expected"],
+    " vínculos com acesso total configurados."
+  ],
+  "a2f3b7a533c9f8d0": ["Não foi possível parar a importação automática em ", ["machine"], "."],
+  "fe7a5ca1c6b9f537": "A importação automática foi interrompida nas máquinas selecionadas.",
+  "4a782643180e293e": "Pronta para vincular",
+  "65cc15382cc0ff4a": "Verificando acesso",
+  "862b0905cf9a2503": "Encontre máquinas t30code pelo HTTPS do Tailscale. Com vínculos de acesso total, os agentes de cada máquina selecionada podem trabalhar em todas as outras máquinas selecionadas.",
+  "cc7089d2060d3bbc": "Localizar e importar máquinas",
+  "62068e33634deb26": "Parear máquina",
+  "10b95cb559a692c4": "Criar malha com acesso total",
+  "27b7122384fe8fa1": "Parar importação automática",
+  "a7c4351b323e5005": "Configurando as máquinas selecionadas…"
 }

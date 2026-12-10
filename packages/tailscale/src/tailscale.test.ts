@@ -17,6 +17,7 @@ import {
   manageTailscaleServe,
   parseTailscaleServeRootHolders,
   parseTailscaleServeRoutesTo,
+  parseTailscalePeerHosts,
   parseTailscaleStatus,
   probeTailscaleHttpsEndpoint,
   readTailscaleStatus,
@@ -54,6 +55,32 @@ function assertCarriesNoSecret(error: object, secret: string): void {
   walk(error, "error");
 }
 const tailscaleStatusJson = `{"Self":{"DNSName":"desktop.tail.ts.net.","TailscaleIPs":["100.100.100.100","fd7a:115c:a1e0::1","192.168.1.20"]}}`;
+
+it.effect("finds distinct online MagicDNS peers in the active tailnet", () =>
+  Effect.gen(function* () {
+    const status = {
+      Self: { DNSName: "desktop.tail.ts.net." },
+      Peer: {
+        mac: { DNSName: "MAC.tail.ts.net.", Online: true },
+        duplicate: { DNSName: "mac.tail.ts.net" },
+        self: { DNSName: "desktop.tail.ts.net." },
+        offline: { DNSName: "offline.tail.ts.net.", Online: false },
+        otherNetwork: { DNSName: "borrowed.other.ts.net.", Online: true },
+        invalid: { DNSName: "127.0.0.1", Online: true },
+      },
+    };
+    assert.deepEqual(
+      yield* parseTailscalePeerHosts(JSON.stringify({ ...status, BackendState: "Running" })),
+      {
+        self: "desktop.tail.ts.net",
+        peers: ["mac.tail.ts.net"],
+      },
+    );
+    assert.isNull(
+      yield* parseTailscalePeerHosts(JSON.stringify({ ...status, BackendState: "Stopped" })),
+    );
+  }),
+);
 
 function mockHandle(result: { stdout?: string; stderr?: string; code?: number }) {
   return ChildProcessSpawner.makeHandle({

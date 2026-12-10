@@ -22768,5 +22768,22 @@
     " ",
     { "i": 1, "v": "v" },
     " on each machine first."
-  ]
+  ],
+  "75865d26550e79d3": "Tailscale mesh",
+  "d791aa0952c17028": "tailnet discovery full access linked machines",
+  "89c10cbc289f6147": "Could not find Tailscale machines.",
+  "70da36a3f33c61a8": "No t30code servers answered over Tailscale HTTPS.",
+  "6561dcdc0ff28ba9": ["Could not enable links on ", ["machine"], "."],
+  "f708d533aa862296": ["Could not enable automatic imports on ", ["machine"], "."],
+  "9d47bfa86d9da37c": [["linked"], " of ", ["expected"], " full-access links configured."],
+  "a2f3b7a533c9f8d0": ["Could not stop automatic imports on ", ["machine"], "."],
+  "fe7a5ca1c6b9f537": "Automatic imports stopped for the selected machines.",
+  "4a782643180e293e": "Ready to link",
+  "65cc15382cc0ff4a": "Checking access",
+  "862b0905cf9a2503": "Find t30code machines on Tailscale HTTPS. Full-access links let agents on each selected machine work on every other selected machine.",
+  "cc7089d2060d3bbc": "Find and import machines",
+  "62068e33634deb26": "Pair machine",
+  "10b95cb559a692c4": "Create full-access mesh",
+  "27b7122384fe8fa1": "Stop automatic imports",
+  "a7c4351b323e5005": "Working on the selected machines…"
 }

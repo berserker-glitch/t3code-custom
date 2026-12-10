@@ -87,6 +87,30 @@ export const isTailnetHost = (host: string): boolean => {
   return ipv6 !== null && ipv6PrefixMatches(ipv6, [0xfd7a, 0x115c, 0xa1e0, 0, 0, 0, 0, 0], 48);
 };
 
+export function tailscaleHttpsOrigin(value: string): string | null {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" &&
+      /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.){2,}ts\.net$/u.test(url.hostname) &&
+      !url.username &&
+      !url.password &&
+      url.pathname === "/" &&
+      !url.search &&
+      !url.hash
+      ? url.origin
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function tailnetDnsSuffix(value: string): string | null {
+  const origin = tailscaleHttpsOrigin(value);
+  if (origin === null) return null;
+  const hostname = new URL(origin).hostname;
+  return hostname.slice(hostname.indexOf(".") + 1);
+}
+
 export const isSharedAddressSpaceHost = (host: string): boolean => {
   const parts = parseIpv4Address(host);
   return parts !== null && parts[0] === 100 && parts[1]! >= 64 && parts[1]! <= 127;
