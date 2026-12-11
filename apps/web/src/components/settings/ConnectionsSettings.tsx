@@ -31,6 +31,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Cause from "effect/Cause";
+import { T30_TAILSCALE_HTTPS_PORT } from "@t3tools/shared/hostClassification";
 
 import { isPinnedSectionBoundary } from "../../hooks/useEnvironmentPin";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
@@ -166,7 +167,6 @@ import {
 
 // Sessions T3 Connect minted for a device signed in to the linked account.
 const CLOUD_CONNECT_SESSION_SUBJECT = "cloud-connect";
-const DEFAULT_TAILSCALE_SERVE_PORT = 443;
 const EMPTY_ADVERTISED_ENDPOINTS: ReadonlyArray<AdvertisedEndpoint> = [];
 
 // Colons are invalid in distro names, keeping picker sentinels collision-free.
@@ -419,7 +419,7 @@ function ConnectionsSettingsContent({
     useState<AdvertisedEndpoint | null>(null);
   const [disableTailscaleServeDialogOpen, setDisableTailscaleServeDialogOpen] = useState(false);
   const [tailscaleServePortInput, setTailscaleServePortInput] = useState(
-    String(DEFAULT_TAILSCALE_SERVE_PORT),
+    String(T30_TAILSCALE_HTTPS_PORT),
   );
   const [pendingDesktopServerExposureMode, setPendingDesktopServerExposureMode] = useState<
     DesktopServerExposureState["mode"] | null
@@ -598,8 +598,9 @@ function ConnectionsSettingsContent({
   };
 
   const handleStartTailscaleServeSetup = (endpoint: AdvertisedEndpoint) => {
+    const currentPort = desktopServerExposureState?.tailscaleServePort ?? T30_TAILSCALE_HTTPS_PORT;
     setTailscaleServePortInput(
-      String(desktopServerExposureState?.tailscaleServePort ?? DEFAULT_TAILSCALE_SERVE_PORT),
+      String(currentPort === 443 ? T30_TAILSCALE_HTTPS_PORT : currentPort),
     );
     setPendingTailscaleServeEndpoint(endpoint);
   };
@@ -616,7 +617,7 @@ function ConnectionsSettingsContent({
     const settled = await settlePromise(async () => {
       await desktopBridge.setTailscaleServeEnabled({
         enabled: false,
-        port: desktopServerExposureState?.tailscaleServePort ?? DEFAULT_TAILSCALE_SERVE_PORT,
+        port: desktopServerExposureState?.tailscaleServePort ?? T30_TAILSCALE_HTTPS_PORT,
       });
       refreshDesktopNetworkAccessState();
       setDisableTailscaleServeDialogOpen(false);
@@ -865,12 +866,15 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     visibleDesktopNetworkAdvertisedEndpoints,
     defaultAdvertisedEndpointKey,
   );
+  const preferredDesktopPairingEndpoint = visibleDesktopAdvertisedEndpoints.find(
+    (endpoint) =>
+      endpoint.status !== "unavailable" &&
+      endpointDefaultPreferenceKey(endpoint) === defaultAdvertisedEndpointKey,
+  );
   const defaultDesktopAdvertisedEndpoint =
-    defaultDesktopNetworkAdvertisedEndpoint ??
-    selectPairingEndpoint(
-      tailscaleHttpsEndpoint ? [tailscaleHttpsEndpoint] : [],
-      defaultAdvertisedEndpointKey,
-    );
+    preferredDesktopPairingEndpoint ??
+    (tailscaleHttpsEndpoint?.status === "available" ? tailscaleHttpsEndpoint : null) ??
+    defaultDesktopNetworkAdvertisedEndpoint;
   const defaultDesktopAdvertisedEndpointKey = defaultDesktopAdvertisedEndpoint
     ? endpointDefaultPreferenceKey(defaultDesktopAdvertisedEndpoint)
     : null;

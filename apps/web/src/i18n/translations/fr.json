@@ -6998,7 +6998,6 @@
   "23f769dd2971059d": "Réessayer maintenant",
   "0d67a123a8dd869d": "Copier les diagnostics",
   "6d8afa770f773281": "Ajouter une route directe",
-  "cc02b788b6488cf4": "Activez l’accès réseau pour détecter Tailscale.",
   "0c2a66276421595f": "Démarrez Tailscale pour configurer l’accès HTTPS via MagicDNS.",
   "7435b85fbb6eabfe": ["Téléchargement de la mise à jour ", ["version"]],
   "ebe3d7c09c1fc470": ["Mise à jour ", ["version"], " téléchargée"],
@@ -11068,5 +11067,8 @@
   "91f01a8db16521ae": "Write a message or leave a note…",
   "004095541b5666fe": "Loading thread messages…",
   "d31ef509d2b60ae0": "No messages yet. Leave a note for anyone opening this thread.",
-  "26b015290ab32200": "You can read this thread, but you do not have permission to send messages."
+  "26b015290ab32200": "You can read this thread, but you do not have permission to send messages.",
+  "9f7ebf881565d538": ["This address reaches a T3 Code server. To pair with t30, paste the full pairing link from Sharing & access in t30 on ", ["host"], "."],
+  "89667314a4227ddd": "Start Tailscale on this machine to set up HTTPS access.",
+  "67375f963c1a48bf": ["Enable Tailscale HTTPS in Sharing & access on ", ["machine"], " so other machines can find it."]
 }

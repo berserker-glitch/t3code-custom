@@ -9,7 +9,14 @@ import {
   type DesktopServerExposureMode,
   type DesktopServerExposureState,
 } from "@t3tools/contracts";
-import { isTailscaleIpv4Address, readTailscaleStatus } from "@t3tools/tailscale";
+import {
+  DEFAULT_TAILSCALE_SERVE_PORT,
+  isTailscaleIpv4Address,
+  readTailscaleServeRootHolder,
+  readTailscaleStatus,
+} from "@t3tools/tailscale";
+import { T30_TAILSCALE_HTTPS_PORT } from "@t3tools/shared/hostClassification";
+import * as NetService from "@t3tools/shared/Net";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -508,14 +515,47 @@ export const make = Effect.gen(function* () {
   );
   const backendConfig = Ref.get(stateRef).pipe(Effect.map(toBackendConfig));
 
+  const moveConflictingTailscalePort = Effect.fn(
+    "desktop.serverExposure.moveConflictingTailscalePort",
+  )(function* (settings: DesktopAppSettings.DesktopSettings, port: number) {
+    if (
+      !settings.tailscaleServeEnabled ||
+      settings.tailscaleServePort !== DEFAULT_TAILSCALE_SERVE_PORT
+    ) {
+      return settings;
+    }
+    const holder = (servePort: number) =>
+      readTailscaleServeRootHolder(servePort, { host: "127.0.0.1", port }).pipe(
+        Effect.provide(NetService.layer),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, childProcessSpawner),
+        Effect.orElseSucceed(() => "unknown" as const),
+      );
+    if ((yield* holder(settings.tailscaleServePort)) !== "other") return settings;
+    const alternate = yield* holder(T30_TAILSCALE_HTTPS_PORT);
+    if (alternate !== "none" && alternate !== "ours" && alternate !== "dead") return settings;
+    return yield* desktopSettings
+      .setTailscaleServe({ enabled: true, port: Option.some(T30_TAILSCALE_HTTPS_PORT) })
+      .pipe(
+        Effect.map((change) => change.settings),
+        Effect.catch((cause) =>
+          Effect.logWarning("Could not save t30's alternate Tailscale HTTPS port", { cause }).pipe(
+            Effect.as(settings),
+          ),
+        ),
+      );
+  });
+
   const configureFromSettings = Effect.fn("desktop.serverExposure.configureFromSettings")(
     function* ({ port }: { readonly port: number }) {
       yield* Effect.annotateCurrentSpan({ port });
-      const settings = yield* desktopSettings.get;
+      const settings = yield* moveConflictingTailscalePort(
+        withinPolicy(yield* desktopSettings.get),
+        port,
+      );
       const currentNetworkInterfaces = yield* readNetworkInterfaces;
       const resolved = resolveRuntimeState({
-        requestedMode: withinPolicy(settings).serverExposureMode,
-        settings: withinPolicy(settings),
+        requestedMode: settings.serverExposureMode,
+        settings,
         port,
         networkInterfaces: currentNetworkInterfaces,
         advertisedHostOverride: config.desktopLanHostOverride,
@@ -611,8 +651,12 @@ export const make = Effect.gen(function* () {
       customHttpsEndpointUrls: config.desktopHttpsEndpointUrls,
     });
 
-    // Spawning Mac App Store Tailscale can prompt for TCC access even when exposure is disabled.
-    if (state.mode !== "network-accessible" && !state.tailscaleServeEnabled) {
+    // Reading Tailscale can prompt for macOS permission. Check for its interface first.
+    const tailscaleAddressKey = tailscaleIpv4AddressKey(currentNetworkInterfaces);
+    if (
+      !remoteAllowed ||
+      (state.mode !== "network-accessible" && !state.tailscaleServeEnabled && !tailscaleAddressKey)
+    ) {
       return coreEndpoints;
     }
 
@@ -621,15 +665,18 @@ export const make = Effect.gen(function* () {
       serveEnabled: state.tailscaleServeEnabled,
       servePort: state.tailscaleServePort,
       networkInterfaces: currentNetworkInterfaces,
-      readStatus: Cache.get(
-        tailscaleStatusCache,
-        tailscaleIpv4AddressKey(currentNetworkInterfaces),
-      ),
+      readStatus: Cache.get(tailscaleStatusCache, tailscaleAddressKey),
     }).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, childProcessSpawner),
       Effect.provideService(HttpClient.HttpClient, httpClient),
     );
-    return [...coreEndpoints, ...tailscaleEndpoints];
+    return [
+      ...coreEndpoints,
+      ...tailscaleEndpoints.filter(
+        (endpoint) =>
+          state.mode === "network-accessible" || endpoint.httpBaseUrl.startsWith("https:"),
+      ),
+    ];
   }).pipe(Effect.withSpan("desktop.serverExposure.getAdvertisedEndpoints"));
 
   return DesktopServerExposure.of({

@@ -136,6 +136,7 @@ export const preparePairingRegistration = Effect.fn(
     });
   }
   const presentation = yield* ClientCapabilities.ClientPresentation;
+  const tailnetOrigin = tailscaleHttpsOrigin(target.httpBaseUrl);
   const descriptor = yield* fetchRemoteEnvironmentDescriptor({
     httpBaseUrl: target.httpBaseUrl,
   }).pipe(Effect.mapError(mapRemoteEnvironmentError));
@@ -152,6 +153,19 @@ export const preparePairingRegistration = Effect.fn(
       ...translatableDetail(msg("This Tailscale mesh only supports T30 machines.")),
     });
   }
+  const reportPairingError = (error: ReturnType<typeof mapRemoteEnvironmentError>) =>
+    tailnetOrigin &&
+    descriptor.capabilities.tailscaleMesh !== true &&
+    error._tag === "ConnectionBlockedError" &&
+    error.reason === "authentication" &&
+    error.failureCause !== "clock_skew"
+      ? new ConnectionBlockedError({
+          ...error,
+          ...translatableDetail(
+            msg`This address reaches a T3 Code server. To pair with t30, paste the full pairing link from Sharing & access in t30 on ${{ host: descriptor.label }}.`,
+          ),
+        })
+      : error;
   const connectionId = bearerConnectionId(descriptor.environmentId, target.httpBaseUrl);
   const route = {
     target: new BearerConnectionTarget({
@@ -200,7 +214,7 @@ export const preparePairingRegistration = Effect.fn(
       Effect.mapError((error) =>
         error._tag === "EnvironmentAuthInvalidError" && error.dpopFailureReason !== undefined
           ? mapRemoteDpopEnvironmentError(error, "direct")
-          : mapRemoteEnvironmentError(error),
+          : reportPairingError(mapRemoteEnvironmentError(error)),
       ),
     );
     return new BearerConnectionRegistration({
@@ -215,7 +229,7 @@ export const preparePairingRegistration = Effect.fn(
     httpBaseUrl: target.httpBaseUrl,
     credential: target.credential,
     clientMetadata: presentation.metadata,
-  }).pipe(Effect.mapError(mapRemoteEnvironmentError));
+  }).pipe(Effect.mapError((error) => reportPairingError(mapRemoteEnvironmentError(error))));
 
   return new BearerConnectionRegistration({
     ...route,

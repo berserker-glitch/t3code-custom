@@ -14,7 +14,7 @@ For Claude Code and Codex on a synced project, T30 creates a private worktree ev
 
 ## Connect machines over Tailscale HTTPS
 
-Enable **Tailscale HTTPS** on each t30 host. Open **Settings → Environments → Tailscale mesh** on desktop or web and click **Find and import machines**. The scan finds reachable t30 servers on your tailnet using the default HTTPS port. A machine you've already saved through a custom HTTPS port can join too.
+Enable **Tailscale HTTPS** in **Settings → Sharing & access** on each t30 host. New desktop setups use port 8443 so t30 and T3 Code can run side by side. Open **Settings → Environments → Tailscale mesh** and click **Find and import machines**. Discovery checks both 8443 and the older port 443. To pair using a different port, paste the full pairing link from the host.
 
 The app imports machines it can pair with through an existing full-access link. Click **Pair machine** for a new host and enter a one-time pairing code from that host. Select the machines that should work with each other and click **Create full-access mesh**. With three machines, each gets two outgoing links. Add a fourth machine and run setup again to give each machine three.
 

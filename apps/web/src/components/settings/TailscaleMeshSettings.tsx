@@ -204,6 +204,13 @@ export function TailscaleMeshSettings({
       ...(found.value.environments.length === 0
         ? [gt`No t30 servers answered over Tailscale HTTPS.`]
         : []),
+      ...(!found.value.environments.some(
+        (machine) => machine.environmentId === scanHost.environmentId,
+      )
+        ? [
+            gt`Enable Tailscale HTTPS in Sharing & access on ${{ machine: scanHost.label }} so other machines can find it.`,
+          ]
+        : []),
       ...errors,
     ];
   };

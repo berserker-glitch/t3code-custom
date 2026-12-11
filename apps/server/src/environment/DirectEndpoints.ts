@@ -28,6 +28,7 @@ import {
   formatHostForUrl,
   isTailnetHost,
   isWildcardHost,
+  T30_TAILSCALE_HTTPS_PORT,
 } from "@t3tools/shared/hostClassification";
 
 import * as ServerConfig from "../config.ts";
@@ -264,27 +265,32 @@ export const make = Effect.gen(function* () {
       Effect.mapError(() => unavailable),
     );
     if (hosts === null) return yield* unavailable;
-    const endpoints = [
-      buildTailscaleHttpsBaseUrl({
-        magicDnsName: hosts.self,
-        servePort: config.tailscaleServePort,
-      }),
-      ...hosts.peers.map((magicDnsName) => buildTailscaleHttpsBaseUrl({ magicDnsName })),
-    ];
+    const probe = (magicDnsName: string, servePort: number | undefined, self: boolean) => {
+      const httpBaseUrl = buildTailscaleHttpsBaseUrl({
+        magicDnsName,
+        ...(servePort === undefined ? {} : { servePort }),
+      });
+      return readTailscaleEnvironmentDescriptor(httpBaseUrl, "5 seconds").pipe(
+        Effect.provideService(HttpClient.HttpClient, httpClient),
+        Effect.flatMap((descriptor) => {
+          const peer = Option.getOrNull(descriptor);
+          return peer?.capabilities.tailscaleMesh === true &&
+            (!self || peer.environmentId === environmentId)
+            ? Effect.succeed({ environmentId: peer.environmentId, label: peer.label, httpBaseUrl })
+            : Effect.fail(null);
+        }),
+      );
+    };
     const answers = yield* Effect.forEach(
-      endpoints,
-      (httpBaseUrl, index) =>
-        readTailscaleEnvironmentDescriptor(httpBaseUrl, "5 seconds").pipe(
-          Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.map((descriptor): TailnetEnvironment | null => {
-            const peer = Option.getOrNull(descriptor);
-            return peer !== null &&
-              peer.capabilities.tailscaleMesh === true &&
-              (index !== 0 || peer.environmentId === environmentId)
-              ? { environmentId: peer.environmentId, label: peer.label, httpBaseUrl }
-              : null;
-          }),
-        ),
+      [hosts.self, ...hosts.peers],
+      (host, index) =>
+        (index === 0
+          ? probe(host, config.tailscaleServePort, true)
+          : Effect.raceAll([
+              probe(host, undefined, false),
+              probe(host, T30_TAILSCALE_HTTPS_PORT, false),
+            ])
+        ).pipe(Effect.orElseSucceed(() => null)),
       { concurrency: 6 },
     );
     return answers.filter((answer) => answer !== null);

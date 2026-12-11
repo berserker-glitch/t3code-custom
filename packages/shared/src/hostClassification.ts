@@ -87,6 +87,8 @@ export const isTailnetHost = (host: string): boolean => {
   return ipv6 !== null && ipv6PrefixMatches(ipv6, [0xfd7a, 0x115c, 0xa1e0, 0, 0, 0, 0, 0], 48);
 };
 
+export const T30_TAILSCALE_HTTPS_PORT = 8443;
+
 export function tailscaleHttpsOrigin(value: string): string | null {
   try {
     const url = new URL(value);

@@ -5,7 +5,9 @@ import {
   type DesktopUpdateChannel,
 } from "@t3tools/contracts";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
+import { T30_TAILSCALE_HTTPS_PORT } from "@t3tools/shared/hostClassification";
 import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
+import { DEFAULT_TAILSCALE_SERVE_PORT } from "@t3tools/tailscale";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -48,7 +50,6 @@ export interface DesktopSettingsChange {
   readonly changed: boolean;
 }
 
-const DEFAULT_TAILSCALE_SERVE_PORT = 443;
 // Fits half and third tiles of common scaled displays (down to 480x432 DIP) on
 // Wayland, where Electron's client-side frame adds 32x42 DIP to the enforced
 // minimum. The web layout already handles phone widths.
@@ -75,7 +76,7 @@ export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   mainWindowMaximized: false,
   serverExposureMode: "local-only",
   tailscaleServeEnabled: false,
-  tailscaleServePort: DEFAULT_TAILSCALE_SERVE_PORT,
+  tailscaleServePort: T30_TAILSCALE_HTTPS_PORT,
   updateChannel: "latest",
   updateChannelConfiguredByUser: false,
   wslBackendEnabled: false,
@@ -194,10 +195,10 @@ export function resolveDefaultDesktopSettings(appVersion: string): DesktopSettin
   };
 }
 
-function normalizeTailscaleServePort(value: unknown): number {
+function normalizeTailscaleServePort(value: unknown, fallback = T30_TAILSCALE_HTTPS_PORT): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 65_535
     ? value
-    : DEFAULT_TAILSCALE_SERVE_PORT;
+    : fallback;
 }
 
 function normalizeWslDistro(value: unknown): string | null {
@@ -232,7 +233,13 @@ function normalizeDesktopSettingsDocument(
     serverExposureMode:
       parsed.serverExposureMode === "network-accessible" ? "network-accessible" : "local-only",
     tailscaleServeEnabled: parsed.tailscaleServeEnabled === true,
-    tailscaleServePort: normalizeTailscaleServePort(parsed.tailscaleServePort),
+    // Older builds omitted port 443 from the settings file, even when Serve was enabled.
+    tailscaleServePort: normalizeTailscaleServePort(
+      parsed.tailscaleServePort,
+      parsed.tailscaleServeEnabled === true
+        ? DEFAULT_TAILSCALE_SERVE_PORT
+        : defaultSettings.tailscaleServePort,
+    ),
     updateChannel: updateChannelConfiguredByUser
       ? Option.getOrElse(parsedUpdateChannel, () => defaultSettings.updateChannel)
       : defaultSettings.updateChannel,
@@ -268,7 +275,10 @@ function toDesktopSettingsDocument(
   if (settings.tailscaleServeEnabled !== defaults.tailscaleServeEnabled) {
     document.tailscaleServeEnabled = settings.tailscaleServeEnabled;
   }
-  if (settings.tailscaleServePort !== defaults.tailscaleServePort) {
+  if (
+    settings.tailscaleServeEnabled ||
+    settings.tailscaleServePort !== defaults.tailscaleServePort
+  ) {
     document.tailscaleServePort = settings.tailscaleServePort;
   }
   if (settings.updateChannel !== defaults.updateChannel) {

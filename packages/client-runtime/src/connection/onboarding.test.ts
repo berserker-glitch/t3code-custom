@@ -60,6 +60,7 @@ function layerPairingHttp(
     readonly grantScopes?: ReadonlyArray<AuthEnvironmentScope>;
     readonly exchangeGate?: { readonly reached: () => void; readonly release: Promise<void> };
     readonly accessTokenRenewal?: boolean;
+    readonly tailscaleMesh?: boolean;
   },
 ) {
   const grantScopes = options?.grantScopes ?? AuthStandardClientScopes;
@@ -86,6 +87,7 @@ function layerPairingHttp(
           orchestrationProtocolVersion: options?.protocolVersion ?? ORCHESTRATION_PROTOCOL_VERSION,
           capabilities: {
             repositoryIdentity: true,
+            ...(options?.tailscaleMesh === true ? { tailscaleMesh: true } : {}),
             ...(options?.selfUpdate === true ? { serverSelfUpdate: "boot-service" } : {}),
             ...(options?.accessTokenRenewal === true ? { accessTokenRenewal: true } : {}),
           },
@@ -644,7 +646,7 @@ describe("connection onboarding", () => {
         ["https://peer.tail.ts.net/.well-known/t3/environment", "manual"],
         ["https://peer.tail.ts.net/oauth/token", "manual"],
       ]);
-    }).pipe(Effect.provide(layerPairingOnboarding(undefined, calls)));
+    }).pipe(Effect.provide(layerPairingOnboarding({ tailscaleMesh: true }, calls)));
   });
 
   it.effect("updates a bearer address while preserving the name, credential and identity", () =>
