@@ -322,7 +322,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         };
         const blocks: Record<ThreadDetailsBlockId, ReactNode> = {
           messages:
-            props.isServerThread && !props.draftId && show.messages ? (
+            props.isServerThread && show.messages ? (
               <ThreadDetailsControl
                 size="xs"
                 variant="ghost"
