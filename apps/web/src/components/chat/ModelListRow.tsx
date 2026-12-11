@@ -32,6 +32,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
   showNewBadge?: boolean;
   unavailable?: boolean;
   jumpLabel?: string | null;
+  revealJumpLabelOnSelected?: boolean;
   disabledReason?: string | null;
   environmentLabel?: string | undefined;
   onToggleFavorite?: ((instanceId: ProviderInstanceId, slug: string) => void) | undefined;
@@ -139,7 +140,16 @@ export const ModelListRow = memo(function ModelListRow(props: {
             align="center"
           />
         ) : null}
-        {props.jumpLabel ? <Kbd>{props.jumpLabel}</Kbd> : null}
+        {props.jumpLabel ? (
+          <Kbd
+            className={cn(
+              "group-hover:inline-flex group-data-highlighted:inline-flex",
+              props.revealJumpLabelOnSelected && props.isSelected ? "inline-flex" : "hidden",
+            )}
+          >
+            {props.jumpLabel}
+          </Kbd>
+        ) : null}
       </div>
     </ComboboxItem>
   );

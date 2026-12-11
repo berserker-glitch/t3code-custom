@@ -814,6 +814,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
   const selectedEntry =
     selectedInstanceId === "favorites" ? undefined : entryByInstanceId.get(selectedInstanceId);
+  const selectedSourceLabel =
+    !isSearching && selectedEntry
+      ? [props.instanceEnvironmentLabels?.get(selectedEntry.instanceId), selectedEntry.displayName]
+          .filter(Boolean)
+          .join(" · ")
+      : null;
   const providerSetupEntries =
     !isSearching && canOpenProviderSetup
       ? instanceEntries.filter(
@@ -1144,6 +1150,15 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               onTouchStart={(e) => e.stopPropagation()}
             />
 
+            {selectedSourceLabel ? (
+              <div
+                className="flex h-6 shrink-0 items-center px-3 text-xs text-muted-foreground"
+                title={selectedSourceLabel}
+              >
+                <span className="min-w-0 truncate">{selectedSourceLabel}</span>
+              </div>
+            ) : null}
+
             <ModelPickerList
               listRef={modelListRef}
               itemKeys={filteredItemKeys}
@@ -1241,8 +1256,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     showNewBadge={model.badge === "new"}
                     unavailable={model.isUnavailable === true}
                     jumpLabel={modelJumpLabelByKey.get(modelKey) ?? null}
+                    revealJumpLabelOnSelected={selectedInstanceId !== "favorites" && !isSearching}
                     disabledReason={disabledReason}
-                    environmentLabel={props.instanceEnvironmentLabels?.get(model.instanceId)}
+                    environmentLabel={
+                      isSearching || selectedInstanceId === "favorites"
+                        ? props.instanceEnvironmentLabels?.get(model.instanceId)
+                        : undefined
+                    }
                     onToggleFavorite={
                       props.remoteInstanceIds?.has(model.instanceId) ? undefined : toggleFavorite
                     }
