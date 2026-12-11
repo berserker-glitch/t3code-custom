@@ -75,8 +75,8 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = io.t30.desktop
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = "$T30_BUILD_VERSION"
           test "$(lipo -archs "$app/MacOS/t30")" = "$expected_arch"
-          lipo -verify_arch "$expected_arch" "$app/Resources/apple-speech/t3-apple-speech"
-          lipo -verify_arch "$expected_arch" "$app/Resources/resource-monitor/t3-resource-monitor"
+          lipo "$app/Resources/apple-speech/t3-apple-speech" -verify_arch "$expected_arch"
+          lipo "$app/Resources/resource-monitor/t3-resource-monitor" -verify_arch "$expected_arch"
           codesign --verify "$app/MacOS/t30"
           shasum -a 256 "$dmg" > "$dmg.sha256"
 
