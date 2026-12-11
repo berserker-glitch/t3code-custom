@@ -226,11 +226,6 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const taskFolder = taskFolderQuery.data?.taskFolder ?? null;
   // A task folder's plain project directory can sit inside someone else's repository.
   const folderIsRepo = props.isGitRepo && taskFolder?.projectIsWorktree !== false;
-  const showThreadBranchControls =
-    offersGit &&
-    folderIsRepo &&
-    gitActionEnvironmentId === props.environmentId &&
-    executionTarget === null;
   // A No project thread's folder sits inside the shared scratch root, so it must never get git.
   // Until the config and project load, a No project thread looks like any other folder.
   const offersGit =
@@ -238,6 +233,11 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     serverConfig !== undefined &&
     project !== null &&
     !isScratchProject(project, serverConfig.scratchWorkspaceRoot);
+  const showThreadBranchControls =
+    offersGit &&
+    folderIsRepo &&
+    gitActionEnvironmentId === props.environmentId &&
+    executionTarget === null;
   const branchToolbarProps = {
     showGitControls: folderIsRepo,
     environmentId: props.environmentId,
