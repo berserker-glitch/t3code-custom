@@ -3,6 +3,7 @@ import {
   type OrchestrationV2LinkOrigin,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
+  type ProjectId,
   type ProviderInteractionMode,
   type RuntimeMode,
   type ThreadId,
@@ -229,6 +230,59 @@ export const writesWithCapability = <P, A, E, R>(handle: (params: P) => Effect.E
       ),
     () => writingCaller,
   );
+
+/**
+ * Lets a live T3 thread operate on its explicitly selected execution workspace. A forwarded call
+ * reaches the target as a full-access peer client with the source thread stamped on the request;
+ * the target binding is checked on both sides so a model cannot redirect the tool to another
+ * machine or project.
+ */
+export const remoteWorkspace = <
+  P extends { readonly executionEnvironmentId: EnvironmentId; readonly projectId: ProjectId },
+  A,
+  E,
+  R,
+>(
+  handle: (params: P) => Effect.Effect<A, E, R>,
+) => {
+  const check = Effect.fn("McpToolAccess.remoteWorkspace.check")(function* (params: P) {
+    const scope = yield* McpInvocationContext.McpInvocationContext;
+    if (scope.thread === undefined) {
+      const client = scope.client;
+      if (
+        scope.environmentId !== params.executionEnvironmentId ||
+        client?.linked !== true ||
+        client.access !== "full-access" ||
+        client.senderThread === undefined
+      )
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "Remote workspace tools require a full-access linked environment.",
+        });
+    } else {
+      const caller = yield* readCaller();
+      if (caller.caller === undefined) {
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "Remote workspace tools can only be used from a live T3 thread.",
+        });
+      }
+      const target = caller.caller.executionTarget;
+      if (
+        target === undefined ||
+        target.environmentId !== params.executionEnvironmentId ||
+        target.projectId !== params.projectId
+      )
+        return yield* new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message:
+            "This thread is not assigned to that execution workspace. Use the environment and project shown in this thread's execution target.",
+        });
+      yield* assertLiveCaller(caller);
+    }
+  });
+  return declare((params: P) => check(params).pipe(Effect.flatMap(() => handle(params))), check);
+};
 
 export const writesThreads = <P, A, E, R>(
   threads: (params: P) => ReadonlyArray<ThreadId | undefined>,

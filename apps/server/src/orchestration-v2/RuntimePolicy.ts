@@ -194,6 +194,12 @@ export const layerFromProjectStore: Layer.Layer<
           runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
           interactionMode: input.thread.interactionMode,
           cwd,
+          ...(input.thread.executionTarget === undefined
+            ? {}
+            : {
+                sandboxPolicy: { type: "readOnly" },
+                executionTarget: input.thread.executionTarget,
+              }),
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
         });

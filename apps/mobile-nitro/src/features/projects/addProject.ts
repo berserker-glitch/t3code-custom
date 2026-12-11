@@ -43,6 +43,8 @@ export interface AddProjectEnvironment {
   readonly platform: string;
   readonly baseDirectory: string | null;
   readonly newProjectsRoot: string | null;
+  readonly localProjectsRoot: string | null;
+  readonly syncedWorkspaceRoot: string | null;
   readonly connectionState: EnvironmentConnectionPhase;
   /** Why it cannot take a project now; null while connected. */
   readonly status: string | null;
@@ -76,6 +78,8 @@ export const addProjectEnvironmentsAtom = Atom.make((get) => {
           platform: platformFromOs(config?.environment.platform.os),
           baseDirectory: config?.settings.addProjectBaseDirectory ?? null,
           newProjectsRoot: config?.newProjectsRoot ?? null,
+          localProjectsRoot: config?.localProjectsRoot ?? null,
+          syncedWorkspaceRoot: config?.settings.syncedWorkspace?.directory ?? null,
           connectionState: environment.connectionState,
           status: canCreateProjectInEnvironment(environment.connectionState)
             ? null

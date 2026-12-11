@@ -3,6 +3,7 @@ import {
   OrchestratorMcpFailure,
   type PeerLinkError,
   type ProviderInteractionMode,
+  OrchestrationV2ExecutionTarget,
   type OrchestrationV2LinkedSender,
   type RuntimeMode,
 } from "@t3tools/contracts";
@@ -27,6 +28,12 @@ const PROTOCOL_VERSION = "2025-06-18";
 
 /** A title can be any length; the header carrying it stays well under HTTP header limits. */
 const SENDER_TITLE_MAX_LENGTH = 200;
+const SenderWorkspaceMetadata = Schema.Struct({
+  executionTarget: Schema.optional(OrchestrationV2ExecutionTarget),
+});
+const encodeSenderWorkspace = Schema.encodeSync(
+  Schema.fromJsonString(Schema.toCodecJson(SenderWorkspaceMetadata)),
+);
 
 /** The limits a call carries to the peer: the calling agent's modes here. */
 export interface PeerCallLimits {
@@ -268,6 +275,16 @@ const make = Effect.gen(function* () {
                 .map((part) => encodeURIComponent(part.toWellFormed()))
                 .join("/"),
             };
+      const senderWorkspaceHeader =
+        input.sender?.executionTarget === undefined
+          ? {}
+          : {
+              [McpInvocationContext.SENDER_WORKSPACE_HEADER]: encodeURIComponent(
+                encodeSenderWorkspace({
+                  executionTarget: input.sender.executionTarget,
+                }).toWellFormed(),
+              ),
+            };
       // The peer keeps the name this environment paired with; this one follows a rename.
       const labelHeader = {
         [McpInvocationContext.LINK_LABEL_HEADER]: encodeURIComponent(
@@ -288,6 +305,7 @@ const make = Effect.gen(function* () {
           {
             ...limitHeader,
             ...senderHeader,
+            ...senderWorkspaceHeader,
             ...labelHeader,
             "mcp-session-id": sessionId,
             "mcp-protocol-version": PROTOCOL_VERSION,

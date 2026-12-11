@@ -54,6 +54,7 @@ import {
   type DesktopWslState,
   type EnvironmentId,
   type FilesystemBrowseResult,
+  type ProjectCreateNewLocation,
   SourceControlProviderKind,
   PRIMARY_LOCAL_ENVIRONMENT_ID,
   type Project,
@@ -616,6 +617,7 @@ function OpenCommandPaletteDialog(props: {
   const [newProjectFlow, setNewProjectFlow] = useState<{
     readonly environmentId: EnvironmentId;
     readonly sourcesEnvironmentId: EnvironmentId | null;
+    readonly destination: "default" | ProjectCreateNewLocation;
   } | null>(null);
   const [newProjectPublishes, setNewProjectPublishes] = useState(false);
   const [newProjectPublishKind, setNewProjectPublishKind] =
@@ -1221,9 +1223,19 @@ function OpenCommandPaletteDialog(props: {
     });
   };
 
-  const newProjectsRootFor = (environmentId: EnvironmentId | null): string | null =>
-    environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
-      ?.newProjectsRoot ?? null;
+  const newProjectRootFor = (
+    environmentId: EnvironmentId | null,
+    destination: "default" | ProjectCreateNewLocation = "default",
+  ): string | null => {
+    const config = environments.find(
+      (environment) => environment.environmentId === environmentId,
+    )?.serverConfig;
+    if (destination === "syncedWorkspace")
+      return config?.settings.syncedWorkspace?.directory ?? null;
+    if (destination === "projects")
+      return config?.localProjectsRoot ?? config?.newProjectsRoot ?? null;
+    return config?.newProjectsRoot ?? null;
+  };
 
   const offeredProvidersFor = (environmentId: EnvironmentId | null) =>
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
@@ -1232,10 +1244,20 @@ function OpenCommandPaletteDialog(props: {
   const startNewProject = (
     environmentId: EnvironmentId,
     sourcesEnvironmentId: EnvironmentId | null,
+    destination?: "default" | ProjectCreateNewLocation,
   ): void => {
     setAddProjectEnvironmentId(environmentId);
     setAddProjectCloneFlow(null);
-    setNewProjectFlow({ environmentId, sourcesEnvironmentId });
+    setNewProjectFlow({
+      environmentId,
+      sourcesEnvironmentId,
+      destination:
+        destination ??
+        (environments.find((environment) => environment.environmentId === environmentId)
+          ?.serverConfig?.localProjectsRoot !== undefined
+          ? "projects"
+          : "default"),
+    });
     setNewProjectPublishes(false);
     setNewProjectPublishKind(null);
     pushPaletteView({
@@ -1268,7 +1290,8 @@ function OpenCommandPaletteDialog(props: {
       },
     ];
 
-    if (newProjectsRootFor(environmentId) !== null) {
+    const hasDefaultNewProjectRoot = newProjectRootFor(environmentId) !== null;
+    if (hasDefaultNewProjectRoot) {
       sourceItems.unshift({
         kind: "action",
         value: `action:add-project:${environmentId}:new`,
@@ -1279,6 +1302,22 @@ function OpenCommandPaletteDialog(props: {
         keepOpen: true,
         run: async () => {
           startNewProject(environmentId, environmentId);
+        },
+      });
+    }
+
+    const syncedWorkspaceRoot = newProjectRootFor(environmentId, "syncedWorkspace");
+    if (syncedWorkspaceRoot !== null) {
+      sourceItems.splice(hasDefaultNewProjectRoot ? 1 : 0, 0, {
+        kind: "action",
+        value: `action:add-project:${environmentId}:synced-workspace`,
+        searchTerms: ["synced workspace", "shared folder", "new project", "create"],
+        title: gt`Synced workspace`,
+        description: gt`Create a new project in ${{ path: syncedWorkspaceRoot }}`,
+        icon: <FolderIcon className={ITEM_ICON_CLASS} />,
+        keepOpen: true,
+        run: async () => {
+          startNewProject(environmentId, environmentId, "syncedWorkspace");
         },
       });
     }
@@ -1422,7 +1461,7 @@ function OpenCommandPaletteDialog(props: {
     ),
   );
   const newProjectEnvironmentOptions = orderedAddProjectEnvironmentOptions.filter(
-    (option) => option.isConnected && newProjectsRootFor(option.environmentId) !== null,
+    (option) => option.isConnected && newProjectRootFor(option.environmentId) !== null,
   );
 
   const addProjectEnvironmentGroups = [
@@ -2436,6 +2475,9 @@ function OpenCommandPaletteDialog(props: {
         {
           environmentId: newProjectFlow.environmentId,
           name: newProjectName,
+          ...(newProjectFlow.destination === "default"
+            ? {}
+            : { destination: newProjectFlow.destination }),
           publishTo: newProjectPublishes ? newProjectPublishTarget : null,
         },
         (projectRef, project) => openSyncedProject(projectRef, project, projectOpen),
@@ -2737,7 +2779,10 @@ function OpenCommandPaletteDialog(props: {
     group.value === "directories" ? { ...group, label: gt`Select where to clone` } : group,
   );
 
-  const newProjectsRoot = newProjectFlow ? newProjectsRootFor(newProjectFlow.environmentId) : null;
+  const newProjectsRoot =
+    newProjectFlow === null
+      ? null
+      : newProjectRootFor(newProjectFlow.environmentId, newProjectFlow.destination);
   const newProjectPathPreview =
     newProjectsRoot === null ? null : getNewProjectPathPreview(newProjectsRoot, newProjectName);
   const newProjectPublishToggleValue = "new-project:publish";
@@ -2754,7 +2799,24 @@ function OpenCommandPaletteDialog(props: {
     startAddProjectSourceSelection(environmentId);
   };
   const switchNewProjectEnvironment = (environmentId: EnvironmentId) => {
-    setNewProjectFlow((flow) => (flow === null ? flow : { ...flow, environmentId }));
+    const localProjectsRoot = environments.find((item) => item.environmentId === environmentId)
+      ?.serverConfig?.localProjectsRoot;
+    const syncedWorkspaceRoot = environments.find((item) => item.environmentId === environmentId)
+      ?.serverConfig?.settings.syncedWorkspace?.directory;
+    setNewProjectFlow((flow) =>
+      flow === null
+        ? flow
+        : {
+            ...flow,
+            environmentId,
+            destination:
+              flow.destination === "syncedWorkspace" && syncedWorkspaceRoot
+                ? flow.destination
+                : localProjectsRoot !== undefined
+                  ? "projects"
+                  : "default",
+          },
+    );
     setAddProjectEnvironmentId(environmentId);
   };
   const selectedNewProjectEnvironment =
@@ -2792,6 +2854,43 @@ function OpenCommandPaletteDialog(props: {
                   ),
                 }
               : {}),
+          })),
+        };
+  const newProjectLocationConfig =
+    newProjectFlow === null
+      ? undefined
+      : environments.find(
+          (environment) => environment.environmentId === newProjectFlow.environmentId,
+        )?.serverConfig;
+  const newProjectLocalRoot = newProjectLocationConfig?.localProjectsRoot;
+  const newProjectSyncedRoot = newProjectLocationConfig?.settings.syncedWorkspace?.directory;
+  const newProjectLocationGroup: CommandPaletteView["groups"][number] | null =
+    newProjectFlow === null || !newProjectLocalRoot || !newProjectSyncedRoot
+      ? null
+      : {
+          value: "new-project-location",
+          label: gt`Location`,
+          items: (
+            [
+              ["projects", gt`Projects folder`, newProjectLocalRoot],
+              ["syncedWorkspace", gt`Synced workspace`, newProjectSyncedRoot],
+            ] as const
+          ).map(([destination, title, root]) => ({
+            kind: "action" as const,
+            value: `new-project:location:${destination}`,
+            searchTerms: ["location", "folder", "synced workspace", "projects"],
+            title,
+            description: root,
+            icon: <FolderIcon className={ITEM_ICON_CLASS} />,
+            titleTrailingContent:
+              newProjectFlow.destination === destination ? (
+                <CheckIcon className="ms-auto size-4 shrink-0 text-muted-foreground/70" />
+              ) : null,
+            ...(isCreatingNewProject ? { disabled: true } : {}),
+            keepOpen: true,
+            run: async () => {
+              setNewProjectFlow((flow) => (flow === null ? flow : { ...flow, destination }));
+            },
           })),
         };
   const newProjectExistingGroup: CommandPaletteView["groups"][number] | null =
@@ -2870,6 +2969,7 @@ function OpenCommandPaletteDialog(props: {
   if (newProjectFlow !== null) {
     displayedGroups = [
       ...(newProjectMachineGroup ? [newProjectMachineGroup] : []),
+      ...(newProjectLocationGroup ? [newProjectLocationGroup] : []),
       ...newProjectOptionGroups,
       ...(newProjectExistingGroup ? [newProjectExistingGroup] : []),
     ];

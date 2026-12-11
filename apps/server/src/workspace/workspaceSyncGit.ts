@@ -4,8 +4,9 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { SyncedWorkspace } from "@t3tools/contracts";
+import type { SyncedWorkspace, SyncedWorkspaceProjectProgress } from "@t3tools/contracts";
 import { isNetworkPath, SYNCED_WORKSPACE_SCRATCH_DIRECTORY } from "@t3tools/shared/path";
+import { workspaceGitExcludedPathspecs } from "./workspaceGitExclusions.ts";
 
 const branch = "refs/heads/t3-sync/workspace-v1";
 const oid = /^[a-f\d]{40}$/;
@@ -37,10 +38,6 @@ const protectedNames = exclusions.map(
       "i",
     ),
 );
-const excluded = exclusions.flatMap((name) => [
-  `:(exclude,glob,icase)**/${name}`,
-  `:(exclude,glob,icase)**/${name}/**`,
-]);
 const idFor = (value: string) => NodeCrypto.createHash("sha256").update(value).digest("hex");
 const lines0 = (value: string) => value.split("\0").filter(Boolean);
 
@@ -178,7 +175,15 @@ type Project = {
   branch: string | null;
 };
 type Snapshot = { project: Project; tree: string };
-type Result = { root: string; projects: string[]; revision: string };
+type ProjectChanges = Pick<SyncedWorkspaceProjectProgress, "pendingUpload" | "pendingApply">;
+type ProjectCheckpoint = Pick<SyncedWorkspaceProjectProgress, "fileTree" | "checkpointFiles">;
+type Result = {
+  root: string;
+  projects: string[];
+  revision: string;
+  published: boolean;
+  checkpoints: ReadonlyMap<string, ProjectCheckpoint>;
+};
 
 function githubOrigin(value: string): string | null {
   const match = /^(?:https:\/\/github\.com\/|git@github\.com:)([\w.-]+\/[\w.-]+?)(?:\.git)?$/i.exec(
@@ -245,6 +250,7 @@ export async function syncWorkspace(
   stateDir: string,
   signal: AbortSignal,
   projectPaths: readonly string[] = [],
+  reportChanges?: (changes: ReadonlyMap<string, ProjectChanges>) => Promise<void>,
 ): Promise<Result> {
   const root = await resolveSyncRoot(config.directory, baseDir);
   const key = idFor(config.repository.toLowerCase() + "\0" + root);
@@ -266,13 +272,16 @@ export async function syncWorkspace(
       })
     ).trim();
   const url = `https://github.com/${config.repository}.git`;
-  const found = (await run(["ls-remote", "--refs", url, branch])).trim();
-  let remote = "";
-  if (found) {
+  const previous = await ref("refs/t3-sync/applied");
+  const advertised = (await run(["ls-remote", "--refs", url, branch]))
+    .split("\n")
+    .map((line) => line.trim().split("\t"))
+    .find(([, name]) => name === branch)?.[0];
+  let remote = advertised ?? "";
+  if (advertised !== undefined && advertised !== previous) {
     await run(["fetch", "--no-tags", "--no-recurse-submodules", url, branch]);
     remote = await ref("FETCH_HEAD^{commit}");
   }
-  const previous = await ref("refs/t3-sync/applied");
   if (previous && !remote)
     throw new Error("The workspace branch was removed. Restore it before syncing.");
   if (previous && remote && previous !== remote) {
@@ -339,7 +348,7 @@ export async function syncWorkspace(
     return result;
   };
   const baseline = await readSnapshot(previous);
-  const remoteSnapshot = await readSnapshot(remote);
+  const remoteSnapshot = remote === previous ? baseline : await readSnapshot(remote);
   const local = new Map<string, Snapshot>();
   const indexFor = (relative: string) => NodePath.join(storage, idFor(relative) + ".index");
   const working = (relative: string, args: string[], index = indexFor(relative)) =>
@@ -390,7 +399,7 @@ export async function syncWorkspace(
         "-z",
         "--",
         ".",
-        ...excluded,
+        ...workspaceGitExcludedPathspecs,
       ]),
     );
     const prefix = relative ? relative + "/" : relative;
@@ -426,7 +435,14 @@ export async function syncWorkspace(
           { signal, env: { GIT_INDEX_FILE: indexFor(relative) }, input: nestedFiles },
         );
     }
-    await working(relative, ["add", "-A", "--", ".", ...excluded, ...childExclusions]);
+    await working(relative, [
+      "add",
+      "-A",
+      "--",
+      ".",
+      ...workspaceGitExcludedPathspecs,
+      ...childExclusions,
+    ]);
     const links = lines0(await working(relative, ["ls-files", "--stage", "-z"])).flatMap(
       (entry) => {
         const tab = entry.indexOf("\t");
@@ -445,6 +461,38 @@ export async function syncWorkspace(
     local.set(relative, { project, tree });
   }
   await capture("");
+  if (reportChanges !== undefined) {
+    const changes = new Map<string, ProjectChanges>();
+    const diffPaths = async (from: string, to: string) =>
+      lines0(await run(["diff-tree", "-r", "--no-renames", "--name-only", "-z", from, to]));
+    for (const relative of new Set([
+      ...baseline.keys(),
+      ...local.keys(),
+      ...remoteSnapshot.keys(),
+    ])) {
+      const before = baseline.get(relative)?.tree ?? emptyTree;
+      const here = local.get(relative)?.tree ?? emptyTree;
+      const there = remoteSnapshot.get(relative)?.tree ?? emptyTree;
+      let pendingUpload = 0;
+      let pendingApply = 0;
+      if (here !== there) {
+        if (before === there) pendingUpload = (await diffPaths(there, here)).length;
+        else if (before === here) pendingApply = (await diffPaths(here, there)).length;
+        else {
+          // An edit made on both machines needs no transfer once the file contents agree.
+          const different = new Set(await diffPaths(here, there));
+          pendingUpload = (await diffPaths(before, here)).filter((file) =>
+            different.has(file),
+          ).length;
+          pendingApply = (await diffPaths(before, there)).filter((file) =>
+            different.has(file),
+          ).length;
+        }
+      }
+      changes.set(relative.normalize("NFC"), { pendingUpload, pendingApply });
+    }
+    await reportChanges(changes);
+  }
   const makeTree = async (entries: string[]) =>
     (await run(["mktree", "-z"], entries.join("\0") + (entries.length ? "\0" : ""))).trim();
   const entries = [];
@@ -504,13 +552,16 @@ export async function syncWorkspace(
   const names = new Map<string, string>();
   const checked = new Set<string>();
   const filePaths = new Set<string>();
+  const checkpoints = new Map<string, ProjectCheckpoint>();
   for (const [relative, { tree }] of ordered) {
     let cursor = "";
     for (const part of relative.split("/").filter(Boolean)) {
       cursor = cursor ? cursor + "/" + part : part;
       checked.add(cursor);
     }
-    for (const row of lines0(await run(["ls-tree", "-rz", tree]))) {
+    const files = lines0(await run(["ls-tree", "-rz", tree]));
+    checkpoints.set(relative.normalize("NFC"), { fileTree: tree, checkpointFiles: files.length });
+    for (const row of files) {
       const entry = /^100(?:644|755) blob [a-f\d]{40}\t(.+)$/u.exec(row);
       if (!entry || !safeRelative(entry[1] ?? ""))
         throw new Error("The workspace contains a path that cannot be synced safely.");
@@ -596,7 +647,14 @@ export async function syncWorkspace(
       }
     }
   }
-  if (next !== remote) await run(["push", url, next + ":" + branch]);
+  const published = next !== remote;
+  if (published) await run(["push", url, next + ":" + branch]);
   await run(["update-ref", "refs/t3-sync/applied", next]);
-  return { root, revision: next, projects: [...target.keys()].filter(Boolean) };
+  return {
+    root,
+    revision: next,
+    projects: [...target.keys()].filter(Boolean),
+    published,
+    checkpoints,
+  };
 }

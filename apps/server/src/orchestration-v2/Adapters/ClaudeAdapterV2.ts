@@ -2697,6 +2697,7 @@ export function makeClaudeQueryOptions(input: {
   readonly resume: boolean;
   readonly resumeSessionAt?: string;
   readonly cwd: string | null;
+  readonly executionTarget?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["executionTarget"];
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"];
   readonly attachmentsDir?: string;
@@ -2868,7 +2869,13 @@ export function makeClaudeQueryOptions(input: {
         buildRuntimeInstructions({
           harness: "Claude Code",
           agentFeedback,
-          runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
+          runtimePolicy: {
+            cwd: input.cwd,
+            workspace: input.workspace,
+            ...(input.executionTarget === undefined
+              ? {}
+              : { executionTarget: input.executionTarget }),
+          },
         }) +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
             ? ""
@@ -4071,6 +4078,7 @@ export function claudeRuntimeQueryPolicyForRuntimePolicy(
       : "auto"
     : requestedMode;
   const readOnlyTools =
+    runtimePolicy.executionTarget === undefined &&
     sandboxPolicyKindForClaudeRuntimePolicy(runtimePolicy) === "readOnly"
       ? CLAUDE_READ_ONLY_ALLOWED_TOOLS
       : undefined;
@@ -4091,7 +4099,11 @@ export function claudeRuntimeQueryPolicyForRuntimePolicy(
   if (permissionMode === "plan") {
     return {
       permissionMode,
-      ...(readOnlyTools === undefined ? {} : { tools: readOnlyTools }),
+      ...(runtimePolicy.executionTarget === undefined
+        ? readOnlyTools === undefined
+          ? {}
+          : { tools: readOnlyTools }
+        : { tools: [] }),
       ...(allowedTools === undefined ? {} : { allowedTools }),
       // Claude routes Plan-mode writes to the callback even in Auto or Full access.
       installPermissionCallback: true,
@@ -4100,7 +4112,11 @@ export function claudeRuntimeQueryPolicyForRuntimePolicy(
 
   return {
     permissionMode,
-    ...(readOnlyTools === undefined ? {} : { tools: readOnlyTools }),
+    ...(runtimePolicy.executionTarget === undefined
+      ? readOnlyTools === undefined
+        ? {}
+        : { tools: readOnlyTools }
+      : { tools: [] }),
     ...(allowedTools === undefined ? {} : { allowedTools }),
     ...(permissionMode === "bypassPermissions" ? { allowDangerouslySkipPermissions: true } : {}),
     installPermissionCallback,
@@ -14999,6 +15015,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             resume: shouldResume,
             ...(resumeSessionAt === undefined ? {} : { resumeSessionAt }),
             cwd: turnInput.runtimePolicy.cwd,
+            ...(turnInput.runtimePolicy.executionTarget === undefined
+              ? {}
+              : { executionTarget: turnInput.runtimePolicy.executionTarget }),
             ...(turnInput.runtimePolicy.workspace === undefined
               ? {}
               : { workspace: turnInput.runtimePolicy.workspace }),

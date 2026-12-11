@@ -670,7 +670,7 @@ function ThreadRouteHeader(
     : null;
   const subtitle =
     statusLabel ?? [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
-  return <ThreadHeader {...headerProps} subtitle={subtitle} />;
+  return <ThreadHeader {...headerProps} subtitle={subtitle} workspaceProject={project} />;
 }
 
 function ThreadRouteContent(

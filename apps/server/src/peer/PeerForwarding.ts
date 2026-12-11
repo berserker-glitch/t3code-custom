@@ -2,6 +2,7 @@ import {
   type EnvironmentId,
   OrchestratorMcpFailure,
   type OrchestratorMcpEnvironmentLinksResult,
+  type OrchestrationV2LinkedSender,
   OrchestratorMcpThreadInterruptInput,
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadReadInput,
@@ -188,14 +189,17 @@ const make = Effect.gen(function* () {
       args.clientRequestId = yield* scopedRequestId(scope.requestNamespace, args.clientRequestId);
     }
     // So a message sent there names the thread that sent it, even to a client that cannot reach here.
-    const sender =
-      caller === undefined
-        ? undefined
-        : {
-            environmentId: scope.environmentId,
-            threadId: caller.id,
-            title: caller.title,
-          };
+    let sender: OrchestrationV2LinkedSender | undefined;
+    if (caller !== undefined) {
+      sender = {
+        environmentId: scope.environmentId,
+        threadId: caller.id,
+        title: caller.title,
+        ...(caller.executionTarget === undefined
+          ? {}
+          : { executionTarget: caller.executionTarget }),
+      };
+    }
     return yield* peers.call({
       environmentId,
       tool: toolName,

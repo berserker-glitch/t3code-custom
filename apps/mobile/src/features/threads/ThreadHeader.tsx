@@ -1,10 +1,22 @@
 import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthOrchestrationOperateScope, EnvironmentId } from "@t3tools/contracts";
+import { syncedWorkspaceProjectPath } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  isScratchProject,
+  workspaceProjectSyncLabel,
+  workspaceProjectSyncLines,
+  workspaceStatusForConfig,
+} from "@t3tools/client-runtime/state/projects";
+import {
+  AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 
 import * as Dialog from "../../components/ui/Dialog";
+import { projectEnvironment } from "../../state/projects";
 import { serverEnvironment } from "../../state/server";
 import { shellEnvironment } from "../../state/shell";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
@@ -34,6 +46,7 @@ export function ThreadHeader(props: {
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  readonly workspaceProject?: Parameters<typeof isScratchProject>[0] | null;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -44,6 +57,30 @@ export function ThreadHeader(props: {
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const environmentId = EnvironmentId.make(String(props.gitControls.environmentId));
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const workspace = serverConfig?.settings.syncedWorkspace;
+  const projectPath =
+    props.workspaceProject &&
+    !isScratchProject(props.workspaceProject, serverConfig?.scratchWorkspaceRoot)
+      ? syncedWorkspaceProjectPath(workspace, props.workspaceProject.workspaceRoot, {
+          includeRoot: true,
+        })
+      : null;
+  const supportsSync =
+    serverConfig?.environment.capabilities.syncedWorkspaceProjectProgress === true;
+  const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
+  const syncResult = useAtomValue(
+    projectEnvironment.workspaceProjectSyncStatus(
+      environmentId,
+      supportsSync && canRead ? projectPath : null,
+    ),
+  );
+  const syncStatus =
+    syncResult._tag !== "Failure"
+      ? workspaceStatusForConfig(
+          AsyncResult.getOrElse(syncResult, () => null),
+          workspace,
+        )
+      : null;
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
@@ -79,7 +116,39 @@ export function ThreadHeader(props: {
       },
     });
   }
-  const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
+  const syncLabel = !supportsSync
+    ? gt`Update needed`
+    : !canRead || syncResult._tag === "Failure"
+      ? gt`Sync status unavailable`
+      : workspaceProjectSyncLabel(syncStatus, m);
+  const syncItem =
+    projectPath === null
+      ? null
+      : {
+          id: "thread-workspace-sync",
+          title: gt`Workspace sync`,
+          icon: "arrow.clockwise",
+          subtitle: syncLabel,
+          onPress: () =>
+            Dialog.alert(
+              gt`Workspace sync`,
+              [
+                syncLabel,
+                ...workspaceProjectSyncLines(syncStatus?.project, m),
+                ...(props.cwd && props.workspaceProject?.workspaceRoot !== props.cwd
+                  ? [gt`Counts are for the project folder.`]
+                  : []),
+                ...(syncStatus?.error ? [syncStatus.error] : []),
+              ].join("\n"),
+            ),
+        };
+  const workspaceMenu: AppBarMenu | null =
+    syncItem === null
+      ? gitMenu
+      : gitMenu
+        ? { ...gitMenu, items: [...gitMenu.items, syncItem] }
+        : { title: syncItem.title, icon: "arrow.clockwise", items: [syncItem] };
+  const menus = [workspaceMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
 
   return (
     <AppBar

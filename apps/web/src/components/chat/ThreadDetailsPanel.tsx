@@ -3,12 +3,14 @@ import type {
   EnvironmentId,
   ProjectId,
   ProjectScript,
+  OrchestrationV2ExecutionTarget,
   ResolvedKeybindingsConfig,
   ThreadId,
 } from "@t3tools/contracts";
 
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import { syncedWorkspaceProjectPath } from "@t3tools/client-runtime/state/project-grouping";
 
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
@@ -16,7 +18,6 @@ import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
-import { T } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
@@ -31,6 +32,8 @@ import {
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
+import { ThreadDetailsWorkspaceSync } from "./ThreadDetailsWorkspaceSync";
+import { ThreadDetailsExecutionWorkspace } from "./ThreadDetailsExecutionWorkspace";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
 import {
@@ -47,11 +50,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { ThreadDetailsThreadPrRows } from "./ThreadDetailsPrRows";
 import { cn } from "../../lib/utils";
 import { SlidersHorizontalIcon } from "lucide-react";
-import { ThreadDetailsControl } from "./ThreadDetailsControl";
-import {
-  THREAD_DETAILS_PANEL_ICON_CLASS,
-  THREAD_DETAILS_PANEL_LABEL_CLASS,
-} from "./threadDetailsPanelStyles";
+import { THREAD_DETAILS_PANEL_LABEL_CLASS } from "./threadDetailsPanelStyles";
 import { Menu, MenuPopup } from "../ui/menu";
 
 interface ThreadDetailsPanelProps extends Pick<
@@ -62,6 +61,7 @@ interface ThreadDetailsPanelProps extends Pick<
   environmentId: EnvironmentId;
   threadId: ThreadId;
   projectId: ProjectId;
+  executionTarget?: OrchestrationV2ExecutionTarget | null;
   worktreePath: string | null;
   isServerThread: boolean;
   draftId?: DraftId;
@@ -111,6 +111,12 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
   const serverConfig = useServerConfigs().get(props.environmentId);
+  const workspaceProjectPath =
+    project && serverConfig && !isScratchProject(project, serverConfig.scratchWorkspaceRoot)
+      ? syncedWorkspaceProjectPath(serverConfig.settings.syncedWorkspace, project.workspaceRoot, {
+          includeRoot: true,
+        })
+      : null;
   const tracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
   // A worktree thread reaches tracked repositories only through its own task folder.
   const taskFolderQuery = useEnvironmentQuery(
@@ -205,19 +211,28 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         };
         const blocks: Record<ThreadDetailsBlockId, ReactNode> = {
           environment: show.environment ? (
-            <BranchToolbar
-              layout="panel"
-              panelSection="workspace"
-              availableEnvironments={props.availableEnvironments}
-              {...(props.onEnvironmentChange
-                ? { onEnvironmentChange: props.onEnvironmentChange }
-                : {})}
-              autoEnvironmentLabel={props.autoEnvironmentLabel}
-              onAutoEnvironment={props.onAutoEnvironment}
-              {...branchToolbarProps}
-              // Workspace modes follow the composer's rule, not this folder's own status.
-              showGitControls={props.offersWorkspaceModes}
-            />
+            <>
+              <BranchToolbar
+                layout="panel"
+                panelSection="workspace"
+                availableEnvironments={props.availableEnvironments}
+                {...(props.onEnvironmentChange
+                  ? { onEnvironmentChange: props.onEnvironmentChange }
+                  : {})}
+                autoEnvironmentLabel={props.autoEnvironmentLabel}
+                onAutoEnvironment={props.onAutoEnvironment}
+                {...branchToolbarProps}
+                // Workspace modes follow the composer's rule, not this folder's own status.
+                showGitControls={props.offersWorkspaceModes && !props.executionTarget}
+              />
+              {props.executionTarget ? (
+                <ThreadDetailsExecutionWorkspace
+                  providerEnvironmentId={props.environmentId}
+                  target={props.executionTarget}
+                  showWorkspaceSync={visible.workspaceSync}
+                />
+              ) : null}
+            </>
           ) : null,
           openIn: show.openIn ? (
             <OpenInPicker
@@ -229,6 +244,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               displayMode="panel"
             />
           ) : null,
+          workspaceSync:
+            visible.workspaceSync && workspaceProjectPath !== null && !props.executionTarget ? (
+              <ThreadDetailsWorkspaceSync
+                environmentId={props.environmentId}
+                projectPath={workspaceProjectPath}
+                separateCheckout={props.envMode === "worktree" || props.worktreePath !== null}
+              />
+            ) : null,
           scripts:
             show.scripts && props.activeProjectScripts ? (
               <ProjectScriptsControl

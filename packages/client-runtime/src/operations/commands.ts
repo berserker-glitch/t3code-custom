@@ -15,6 +15,7 @@ import {
   type NodeId,
   type OrchestrationV2Command,
   type OrchestrationV2CreationSource,
+  type OrchestrationV2ExecutionTarget,
   type OrchestrationV2GetThreadProjectionInput,
   type PlanId,
   type ProjectId,
@@ -185,6 +186,7 @@ interface StartThreadBootstrap {
     readonly interactionMode: ProviderInteractionMode;
     readonly branch: string | null;
     readonly worktreePath: string | null;
+    readonly executionTarget?: OrchestrationV2ExecutionTarget;
     readonly createdAt: string;
   };
   /**
@@ -899,6 +901,9 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       title: input.titleSeed ?? thread.title,
       generateTitle: input.titleSeed !== undefined,
       modelSelection: input.modelSelection ?? thread.modelSelection,
+      ...(bootstrap?.executionTarget === undefined
+        ? {}
+        : { executionTarget: bootstrap.executionTarget }),
       runtimeMode: input.runtimeMode,
       interactionMode: input.interactionMode,
       workspaceStrategy,

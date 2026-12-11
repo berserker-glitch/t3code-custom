@@ -173,6 +173,8 @@ export class PeerLinkThreadReadError extends Schema.TaggedError<PeerLinkThreadRe
 export const PeerLinkClientPairingInput = Schema.Struct({
   environmentId: EnvironmentId,
   tailscaleHttpsOnly: Schema.optionalKey(Schema.Boolean),
+  /** The client will only import linked peers running T30's Tailscale mesh support. */
+  tailscaleMeshOnly: Schema.optionalKey(Schema.Boolean),
 });
 export type PeerLinkClientPairingInput = typeof PeerLinkClientPairingInput.Type;
 

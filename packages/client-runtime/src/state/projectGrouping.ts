@@ -20,9 +20,11 @@ const SCRATCH_PROJECT_SCOPE_KEY = "\0no-project";
 export function syncedWorkspaceProjectPath(
   workspace: SyncedWorkspace | null | undefined,
   projectRoot: string,
+  options?: { readonly includeRoot: true },
 ): string | null {
   const relative = workspaceRelativeFilePath(projectRoot, workspace?.directory);
-  if (relative === null || relative === "." || relative.split("/").includes("..")) return null;
+  if (relative === null || relative.split("/").includes("..")) return null;
+  if (relative === ".") return options?.includeRoot ? "" : null;
   return relative.normalize("NFC");
 }
 

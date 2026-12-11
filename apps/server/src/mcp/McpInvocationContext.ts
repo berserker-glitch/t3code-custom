@@ -80,6 +80,9 @@ export const LINK_EXPIRES_AT_HEADER = "t3-link-expires-at";
  */
 export const SENDER_THREAD_HEADER = "t3-sender-thread";
 
+/** Optional execution target and synced-workspace path for delegated child launches. */
+export const SENDER_WORKSPACE_HEADER = "t3-sender-workspace";
+
 /**
  * `T3-Link-Label: <URI-encoded name>`: a linked environment's current name. The
  * session keeps the name it had when it paired, so a rename reaches here this way.

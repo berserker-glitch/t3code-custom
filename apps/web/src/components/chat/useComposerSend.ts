@@ -1539,6 +1539,25 @@ export function useComposerSend(input: ComposerSendInput) {
       ctxSelectedModel || activeProjectDefaultModelSelection?.model || DEFAULT_MODEL,
       ctxSelectedModelSelection.options,
     );
+    const selectedProvider = providerInstanceEntries.find(
+      (entry) => entry.instanceId === threadCreateModelSelection.instanceId,
+    );
+    const projectWorkspace = logicalProjectEnvironments.find(
+      (candidate) =>
+        candidate.environmentId === environmentId && candidate.projectId === activeProject.id,
+    );
+    const executionTarget =
+      draftThread?.executionTarget ??
+      (isLocalDraftThread &&
+      !activeProjectIsScratch &&
+      (selectedProvider?.driverKind === "claude" || selectedProvider?.driverKind === "codex") &&
+      projectWorkspace?.syncedPath !== undefined
+        ? {
+            environmentId,
+            projectId: activeProject.id,
+            workspacePath: projectWorkspace.syncedPath,
+          }
+        : undefined);
 
     let failure: AtomCommandResult<unknown, unknown> | null = null;
 
@@ -1613,6 +1632,7 @@ export function useComposerSend(input: ComposerSendInput) {
                       interactionMode: DEFAULT_INTERACTION_MODE,
                       branch: activeThreadBranch,
                       worktreePath: activeThread.worktreePath,
+                      ...(executionTarget === undefined ? {} : { executionTarget }),
                       createdAt: activeThread.createdAt,
                     },
                   }

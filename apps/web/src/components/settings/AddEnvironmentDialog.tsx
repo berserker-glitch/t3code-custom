@@ -254,6 +254,7 @@ export function AddEnvironmentDialog({
     const result = await connectPairing({
       ...remotePairingInput,
       ...(expected ? { expectedEnvironmentId: expected.environmentId } : {}),
+      ...(prefill?.tailscaleMesh ? { tailscaleMesh: true } : {}),
     });
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {

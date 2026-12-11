@@ -226,6 +226,7 @@ const make = Effect.gen(function* () {
     const request = payload(yield* clientLabelOf(sessionId));
     if (
       peer.capabilities.linkClientPairing !== true ||
+      (input.tailscaleMeshOnly === true && peer.capabilities.tailscaleMesh !== true) ||
       // One from before this would read the request as a client's and pair the client instead.
       (request.link !== undefined && peer.capabilities.linkPairingForLink !== true)
     ) {

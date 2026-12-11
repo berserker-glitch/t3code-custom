@@ -1,46 +1,27 @@
 {
   "fill": {
-    "solid": "display-p3:0.00000,0.00000,0.00000,1.00000"
+    "solid": "display-p3:0.09020,0.08235,0.08235,1.00000"
   },
   "groups": [
     {
       "layers": [
         {
-          "image-name": "nitro-badge.svg",
-          "name": "Nitro badge",
+          "image-name": "t30-orange.svg",
+          "name": "T30 orange",
+          "glass": false,
           "position": {
-            "scale": 2.3,
-            "translation-in-points": [318, 318]
+            "scale": 2,
+            "translation-in-points": [0, 0]
           }
         }
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.5
+        "opacity": 0
       },
       "translucency": {
         "enabled": false,
-        "value": 0.5
-      }
-    },
-    {
-      "layers": [
-        {
-          "image-name": "text.svg",
-          "name": "Text",
-          "position": {
-            "scale": 8.5,
-            "translation-in-points": [0, -40]
-          }
-        }
-      ],
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.5
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.5
+        "value": 0
       }
     }
   ],

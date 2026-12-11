@@ -8,7 +8,10 @@ import {
   threadHandoffClosesComposer,
 } from "@t3tools/client-runtime/state/peerLinks";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { resolveProjectDisplayTitle } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  resolveProjectDisplayTitle,
+  syncedWorkspaceProjectPath,
+} from "@t3tools/client-runtime/state/project-grouping";
 import {
   executeAtomQuery,
   isAtomCommandInterrupted,
@@ -40,6 +43,7 @@ import {
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import {
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   isProviderNativeSubagentThread,
   type RunId,
   type ScopedThreadRef,
@@ -47,6 +51,7 @@ import {
 } from "@t3tools/contracts";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import * as DateTime from "effect/DateTime";
+import { AsyncResult } from "effect/reactivity";
 import { msg, part, plural } from "gt-i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "nitro-ui-core";
@@ -74,8 +79,14 @@ import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { useCanMoveThreads } from "../../state/peerLinks.ts";
 import { useServerBrowserEnabled, useThreadServerBrowserTabCount } from "../../state/preview.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import {
+  isScratchProject,
+  workspaceProjectSyncLabel,
+  workspaceProjectSyncLines,
+  workspaceStatusForConfig,
+} from "@t3tools/client-runtime/state/projects";
 import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
+import { projectEnvironment } from "../../state/projects.ts";
 import {
   readEnvironmentScope,
   serverEnvironment,
@@ -420,6 +431,32 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
   const toolCallVisibility = useAtomValue(preferencesAtom, (p) => p.toolCallVisibility);
   const projectId = shell?.projectId ?? thread?.projection.thread.projectId ?? null;
   const project = useAtomValue(projectAtomOrNone(environmentId, projectId));
+  const workspace = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.settings.syncedWorkspace ?? null,
+  );
+  const supportsSync = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.syncedWorkspaceProjectProgress === true,
+  );
+  const canReadSync = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
+  const syncProjectPath =
+    project && !isScratchProject(project, null)
+      ? syncedWorkspaceProjectPath(workspace, project.workspaceRoot, { includeRoot: true })
+      : null;
+  const syncResult = useAtomValue(
+    projectEnvironment.workspaceProjectSyncStatus(
+      environmentId,
+      supportsSync && canReadSync && inspectorPreview === undefined ? syncProjectPath : null,
+    ),
+  );
+  const syncStatus =
+    syncResult._tag !== "Failure"
+      ? workspaceStatusForConfig(
+          AsyncResult.getOrElse(syncResult, () => null),
+          workspace,
+        )
+      : null;
   const projectGroupingMode = useAtomValue(preferencesAtom, (p) => p.projectGroupingMode);
   // A stable selector runs once per change to the project list, not once per render.
   const selectProjectTitle = useCallback(
@@ -620,7 +657,32 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
     shell.handoff?.state !== "departing";
 
   // apps/mobile reaches these from its command palette and the thread row; Nitro has no palette.
+  const syncLabel = !supportsSync
+    ? m(msg("Update needed"))
+    : !canReadSync || syncResult._tag === "Failure"
+      ? m(msg("Sync status unavailable"))
+      : workspaceProjectSyncLabel(syncStatus, m);
   const threadMenuItems = [
+    ...(syncProjectPath === null
+      ? []
+      : [
+          {
+            id: "thread-workspace-sync",
+            title: m(msg("Workspace sync")),
+            icon: "arrow.clockwise",
+            subtitle: syncLabel,
+            onPress: () =>
+              void showAlert(
+                m(msg("Workspace sync")),
+                [
+                  syncLabel,
+                  ...workspaceProjectSyncLines(syncStatus?.project, m),
+                  ...(requiresWorktreePath ? [m(msg("Counts are for the project folder."))] : []),
+                  ...(syncStatus?.error ? [syncStatus.error] : []),
+                ].join("\n"),
+              ),
+          },
+        ]),
     ...(hasDevin && editorCwd !== null
       ? [
           {

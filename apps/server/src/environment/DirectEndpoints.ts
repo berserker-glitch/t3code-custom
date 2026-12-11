@@ -278,7 +278,9 @@ export const make = Effect.gen(function* () {
           Effect.provideService(HttpClient.HttpClient, httpClient),
           Effect.map((descriptor): TailnetEnvironment | null => {
             const peer = Option.getOrNull(descriptor);
-            return peer !== null && (index !== 0 || peer.environmentId === environmentId)
+            return peer !== null &&
+              peer.capabilities.tailscaleMesh === true &&
+              (index !== 0 || peer.environmentId === environmentId)
               ? { environmentId: peer.environmentId, label: peer.label, httpBaseUrl }
               : null;
           }),

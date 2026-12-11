@@ -571,8 +571,13 @@ export const ProjectEnsureScratchResult = Schema.Struct({
 });
 export type ProjectEnsureScratchResult = typeof ProjectEnsureScratchResult.Type;
 
+export const ProjectCreateNewLocation = Schema.Literals(["projects", "syncedWorkspace"]);
+export type ProjectCreateNewLocation = typeof ProjectCreateNewLocation.Type;
+
 export const ProjectCreateNewInput = Schema.Struct({
   name: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
+  /** Omitted by older clients, which keep the server's configured default. */
+  destination: Schema.optionalKey(ProjectCreateNewLocation),
 });
 export type ProjectCreateNewInput = typeof ProjectCreateNewInput.Type;
 

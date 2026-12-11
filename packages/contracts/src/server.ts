@@ -1131,6 +1131,8 @@ export const ServerConfig = Schema.Struct({
   scratchWorkspaceRoot: Schema.optionalKey(TrimmedNonEmptyString),
   legacyScratchWorkspaceRoot: Schema.optionalKey(TrimmedNonEmptyString),
   newProjectsRoot: Schema.optionalKey(TrimmedNonEmptyString),
+  /** The machine-local projects folder, alongside `newProjectsRoot` when the latter is synced. */
+  localProjectsRoot: Schema.optionalKey(TrimmedNonEmptyString),
   /**
    * The latest stall long enough to notice, sent only for a few minutes after
    * it. A client that reconnects reads it to say why the host stopped

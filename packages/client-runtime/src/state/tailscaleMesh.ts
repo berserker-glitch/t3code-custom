@@ -71,6 +71,7 @@ export const importTailscaleMeshPeer = Effect.fn("clientRuntime.importTailscaleM
         requestGuarded(WS_METHODS.peerLinksPairClient, {
           environmentId: peer,
           tailscaleHttpsOnly: true,
+          tailscaleMeshOnly: true,
         }),
       )
       .pipe(Effect.option);

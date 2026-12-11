@@ -28,6 +28,7 @@ import {
   type RunId,
   RuntimeMode,
   OrchestrationV2LinkedSender,
+  OrchestrationV2ExecutionTarget,
   ThreadId,
 } from "@t3tools/contracts";
 
@@ -107,6 +108,9 @@ import {
 import * as WorktreeHandlers from "./toolkits/worktree/handlers.ts";
 import { WorktreeToolkit } from "./toolkits/worktree/tools.ts";
 import * as WorktreeMcpService from "./WorktreeMcpService.ts";
+import * as WorkspaceExecutionHandlers from "./toolkits/workspaceExecution/handlers.ts";
+import { WorkspaceExecutionToolkit } from "./toolkits/workspaceExecution/tools.ts";
+import * as WorkspaceExecutionService from "../workspace/WorkspaceExecutionService.ts";
 import * as PullRequestsHandlers from "./toolkits/pullRequests/handlers.ts";
 import * as ToolSearchHandlers from "./toolkits/toolSearch/handlers.ts";
 import { ToolSearchToolkit } from "./toolkits/toolSearch/tools.ts";
@@ -267,6 +271,12 @@ const withModeLimit = (
 };
 
 const decodeSenderThread = Schema.decodeUnknownOption(OrchestrationV2LinkedSender);
+const SenderWorkspaceMetadata = Schema.Struct({
+  executionTarget: Schema.optional(OrchestrationV2ExecutionTarget),
+});
+const decodeSenderWorkspace = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.toCodecJson(SenderWorkspaceMetadata)),
+);
 
 /** Records the thread a linked environment calls for; a malformed header only loses the name. */
 const withSenderThread = (
@@ -292,6 +302,30 @@ const withSenderThread = (
   return Option.isNone(decoded)
     ? invocation
     : { ...invocation, client: { ...invocation.client, senderThread: decoded.value } };
+};
+
+const withSenderWorkspace = (
+  invocation: McpInvocationContext.McpInvocationScope,
+  request: HttpServerRequest.HttpServerRequest,
+): McpInvocationContext.McpInvocationScope => {
+  if (invocation.client === undefined) return invocation;
+  const senderThread = invocation.client.senderThread;
+  const header = request.headers[McpInvocationContext.SENDER_WORKSPACE_HEADER];
+  if (senderThread === undefined || header === undefined || header.length > 8_192)
+    return invocation;
+  try {
+    const decoded = decodeSenderWorkspace(decodeURIComponent(header));
+    if (Option.isNone(decoded)) return invocation;
+    return {
+      ...invocation,
+      client: {
+        ...invocation.client,
+        senderThread: { ...senderThread, ...decoded.value },
+      },
+    };
+  } catch {
+    return invocation;
+  }
 };
 
 /** Same bound as a client name at registration (`McpOAuth`). */
@@ -415,7 +449,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
       });
     }
     const asked = withModeLimit(
-      withLinkLabel(withSenderThread(invocation, request), request),
+      withLinkLabel(withSenderWorkspace(withSenderThread(invocation, request), request), request),
       request,
     );
     if (asked === undefined) return invalidModeLimit;
@@ -1581,6 +1615,11 @@ const layerWorktreeToolkitRegistration = toolkitRegistration(
   WorktreeHandlers.layer,
 ).pipe(Layer.provide(WorktreeMcpService.layer));
 
+const layerWorkspaceExecutionToolkitRegistration = toolkitRegistration(
+  WorkspaceExecutionToolkit,
+  WorkspaceExecutionHandlers.layer,
+).pipe(Layer.provide(WorkspaceExecutionService.layer));
+
 const layerPreviewControlsRegistration = toolkitRegistration(
   PreviewControlsToolkit,
   PreviewControlsHandlers.layer,
@@ -1677,6 +1716,7 @@ export const layerTools = Layer.mergeAll(
   layerThemeToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,
+  layerWorkspaceExecutionToolkitRegistration,
   layerPullRequestsToolkit,
   layerIssuesToolkit,
   layerDeviceToolkit,

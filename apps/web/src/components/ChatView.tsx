@@ -4474,6 +4474,9 @@ export default function ChatView(props: ChatViewProps) {
                   environmentId={detailsEnvironmentId}
                   threadId={detailsThreadId}
                   projectId={detailsProjectId}
+                  executionTarget={
+                    activeThreadShell?.executionTarget ?? draftThread?.executionTarget ?? null
+                  }
                   worktreePath={detailsWorktreePath}
                   isServerThread={isServerThread}
                   {...(draftId ? { draftId } : {})}

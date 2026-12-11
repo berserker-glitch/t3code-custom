@@ -1,10 +1,13 @@
-import { msg } from "gt-i18n";
+import { msg, type M } from "gt-i18n";
 import { type MarkedText, markedTextEnglish } from "../errors/translatable.ts";
 import {
   type EnvironmentId,
   ProjectId,
   type ProjectReadFileResult,
   type ScopedProjectRef,
+  type SyncedWorkspace,
+  type SyncedWorkspaceProjectProgress,
+  type SyncedWorkspaceStatus,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -13,7 +16,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
 import {
   type EnvironmentRpcInput,
@@ -35,6 +38,46 @@ import { createProject, deleteProject, updateProject } from "../operations/comma
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { createFileMetadataAtoms } from "./fileMetadata.ts";
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path";
+
+const emptyWorkspaceSyncStatus = Atom.make(AsyncResult.initial<SyncedWorkspaceStatus, never>());
+
+export function workspaceStatusForConfig(
+  status: SyncedWorkspaceStatus | null,
+  config: SyncedWorkspace | null | undefined,
+) {
+  return status &&
+    config &&
+    status.directory === config.directory &&
+    status.repository === config.repository
+    ? status
+    : null;
+}
+
+export function workspaceProjectSyncLabel(status: SyncedWorkspaceStatus | null, resolve: M) {
+  if (status?.phase === "error") return resolve(msg("Needs attention"));
+  if (status?.phase === "syncing") return resolve(msg("Syncing"));
+  if (status?.phase === "synced" && status.project?.fileTree) return resolve(msg("Synced"));
+  return resolve(msg("Waiting for project checkpoint"));
+}
+
+export function workspaceProjectSyncLines(
+  project: SyncedWorkspaceProjectProgress | null | undefined,
+  resolve: M,
+) {
+  if (!project) return [];
+  const { checkpointFiles, pendingUpload, pendingApply } = project;
+  return [
+    ...(checkpointFiles === null
+      ? []
+      : [resolve(msg`Files at last checkpoint: ${{ count: checkpointFiles }}`)]),
+    ...(pendingUpload === null
+      ? []
+      : [resolve(msg`File changes to upload: ${{ count: pendingUpload }}`)]),
+    ...(pendingApply === null
+      ? []
+      : [resolve(msg`File changes to apply: ${{ count: pendingApply }}`)]),
+  ];
+}
 
 export type {
   CreateProjectInput,
@@ -98,6 +141,10 @@ export function createProjectEnvironmentAtoms<R, E>(
   const fileMetadata = createFileMetadataAtoms(runtime);
   const projectScheduler = createAtomCommandScheduler();
   const fileScheduler = createAtomCommandScheduler();
+  const workspaceSyncStatus = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "environment-data:projects:synced-workspace-status",
+    tag: WS_METHODS.subscribeSyncedWorkspace,
+  });
   const optimisticFileFamily = Atom.family((key: string) =>
     Atom.make<OptimisticProjectFile | null>(null).pipe(
       Atom.withLabel(`environment-data:projects:optimistic-file:${key}`),
@@ -226,10 +273,11 @@ export function createProjectEnvironmentAtoms<R, E>(
       scheduler: projectScheduler,
       concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
     }),
-    workspaceSyncStatus: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
-      label: "environment-data:projects:synced-workspace-status",
-      tag: WS_METHODS.subscribeSyncedWorkspace,
-    }),
+    workspaceSyncStatus,
+    workspaceProjectSyncStatus: (environmentId: EnvironmentId, projectPath: string | null) =>
+      projectPath === null
+        ? emptyWorkspaceSyncStatus
+        : workspaceSyncStatus({ environmentId, input: { projectPath } }),
     syncWorkspace,
     prepareSyncedWorkspaceProject: async (
       registry: AtomRegistry.AtomRegistry,

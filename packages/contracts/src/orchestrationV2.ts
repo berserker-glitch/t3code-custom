@@ -119,6 +119,14 @@ const OrchestrationV2CreationFields = {
   creationSource: OrchestrationV2CreationSource,
 } as const;
 
+/** A provider thread can drive a project workspace on another environment. `workspacePath` is relative to its synced directory. */
+export const OrchestrationV2ExecutionTarget = Schema.Struct({
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  workspacePath: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2048))),
+});
+export type OrchestrationV2ExecutionTarget = typeof OrchestrationV2ExecutionTarget.Type;
+
 /**
  * The linked environment whose agent started this work here: its MCP session, label and paired
  * access. Set at creation and carried by derived work. Only `adopted` changes, once, when a user
@@ -157,12 +165,13 @@ export type OrchestrationV2DelegatedFrom = typeof OrchestrationV2DelegatedFrom.T
 /**
  * The thread in a linked environment whose agent sent this message here, and its title
  * then, for a client that cannot reach that environment. `senderThreadId` names only a
- * thread in this environment.
+ * thread in this environment. Its execution target can carry into a child thread.
  */
 export const OrchestrationV2LinkedSender = Schema.Struct({
   environmentId: EnvironmentId,
   threadId: ThreadId,
   title: Schema.String,
+  executionTarget: Schema.optional(OrchestrationV2ExecutionTarget),
 });
 export type OrchestrationV2LinkedSender = typeof OrchestrationV2LinkedSender.Type;
 
@@ -569,6 +578,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   title: TrimmedNonEmptyString,
   providerInstanceId: ProviderInstanceId,
   modelSelection: ModelSelection,
+  executionTarget: Schema.optional(OrchestrationV2ExecutionTarget),
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   branch: Schema.NullOr(GitRefName),
@@ -2580,6 +2590,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   title: Schema.String,
   providerInstanceId: ProviderInstanceId,
   modelSelection: ModelSelection,
+  executionTarget: Schema.optional(OrchestrationV2ExecutionTarget),
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   branch: Schema.NullOr(GitRefName),
@@ -2674,6 +2685,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   title: Schema.optionalKey(OrchestrationV2ThreadShell.fields.title),
   providerInstanceId: Schema.optionalKey(OrchestrationV2ThreadShell.fields.providerInstanceId),
   modelSelection: Schema.optionalKey(OrchestrationV2ThreadShell.fields.modelSelection),
+  executionTarget: OrchestrationV2ThreadShell.fields.executionTarget,
   runtimeMode: Schema.optionalKey(OrchestrationV2ThreadShell.fields.runtimeMode),
   interactionMode: Schema.optionalKey(OrchestrationV2ThreadShell.fields.interactionMode),
   branch: Schema.optionalKey(OrchestrationV2ThreadShell.fields.branch),
@@ -3646,6 +3658,7 @@ export const OrchestrationV2Command = Schema.Union([
     title: TrimmedNonEmptyString,
     titleRenamed: Schema.optional(Schema.Boolean),
     modelSelection: ModelSelection,
+    executionTarget: Schema.optional(OrchestrationV2ExecutionTarget),
     runtimeMode: RuntimeMode,
     interactionMode: ProviderInteractionMode,
     branch: Schema.NullOr(GitRefName),
@@ -4587,6 +4600,7 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
   title: TrimmedNonEmptyString,
   generateTitle: Schema.optional(Schema.Boolean),
   modelSelection: ModelSelection,
+  executionTarget: Schema.optional(OrchestrationV2ExecutionTarget),
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
   workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy,

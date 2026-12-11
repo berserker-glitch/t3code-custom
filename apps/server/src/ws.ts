@@ -2554,6 +2554,7 @@ export const layerWsRpc = (
           }),
           newProjectsRoot:
             currentSettings.syncedWorkspace?.directory ?? managedFolders.namedProjectsRoot,
+          localProjectsRoot: managedFolders.namedProjectsRoot,
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };
@@ -3906,7 +3907,7 @@ export const layerWsRpc = (
               (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
             ),
           ),
-        [WS_METHODS.subscribeSyncedWorkspace]: () => syncedWorkspace.status,
+        [WS_METHODS.subscribeSyncedWorkspace]: (input) => syncedWorkspace.status(input.projectPath),
         [WS_METHODS.projectsSyncWorkspace]: () =>
           syncedWorkspace
             .sync()
@@ -3916,13 +3917,16 @@ export const layerWsRpc = (
               ),
             ),
         [WS_METHODS.projectsCreateNew]: (input) =>
-          managedFolders
-            .createNamedProject(input)
-            .pipe(
-              Effect.mapError(
-                (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
-              ),
+          managedFolders.createNamedProject(input).pipe(
+            Effect.tap((project) =>
+              input.destination === "syncedWorkspace"
+                ? syncedWorkspace.requestAfterTurn(project.workspaceRoot)
+                : Effect.void,
             ),
+            Effect.mapError(
+              (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
+            ),
+          ),
         [WS_METHODS.threadsMoveWorkspace]: (input) =>
           threadWorkspace
             .moveWorkspace(input)

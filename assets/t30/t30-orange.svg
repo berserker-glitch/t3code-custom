@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">T30 — ember</title>
+  <desc id="desc">White T30 lettering against a dark ember sky and layered orange clouds.</desc>
+  <defs>
+    <clipPath id="tile"><rect x="1" y="1" width="126" height="126" rx="29"/></clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.84" y2="1">
+      <stop stop-color="#171515"/><stop offset=".5" stop-color="#241710"/><stop offset="1" stop-color="#53200E"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".78" cy=".77" r=".8">
+      <stop stop-color="#C74712" stop-opacity=".36"/><stop offset="1" stop-color="#7A2C12" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="distant" x1="0" y1="1" x2=".75" y2="0">
+      <stop stop-color="#793015"/><stop offset="1" stop-color="#C95A21"/>
+    </linearGradient>
+    <linearGradient id="cloud" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#F39443"/><stop offset=".48" stop-color="#D55A20"/><stop offset="1" stop-color="#9C3514"/>
+    </linearGradient>
+    <linearGradient id="foreground" x1="0" y1="0" x2="1" y2=".85">
+      <stop stop-color="#E67A35"/><stop offset="1" stop-color="#A73D16"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#F0B38A" stop-opacity=".65"/><stop offset=".38" stop-color="#9F6C51" stop-opacity=".24"/><stop offset="1" stop-color="#F78B42" stop-opacity=".66"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFF5E9"/>
+    </linearGradient>
+    <g id="letters">
+      <path d="M13 38H45V47.5H34.1V90H23.9V47.5H13Z"/>
+      <path d="M48.5 38H77.5V45.8L65.9 58.7C74.1 59.8 79.2 65.1 79.2 73.6C79.2 84.1 71.7 91 61.1 91C55 91 49.3 89.2 45 85.6L50 77.7C53.2 80.2 56.8 81.6 61 81.6C66 81.6 69 78.7 69 74.3C69 69.7 65.5 67.1 60.1 67.1H55.7V59.9L66.3 47.5H48.5Z"/>
+      <path fill-rule="evenodd" d="M98.7 37C110.2 37 116.2 46.6 116.2 64C116.2 81.4 110.2 91 98.7 91C87.2 91 81.2 81.4 81.2 64C81.2 46.6 87.2 37 98.7 37ZM98.7 46.5C93.7 46.5 91.4 51.8 91.4 64C91.4 76.2 93.7 81.5 98.7 81.5C103.7 81.5 106 76.2 106 64C106 51.8 103.7 46.5 98.7 46.5Z"/>
+    </g>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="128" height="128" fill="url(#sky)"/>
+    <rect width="128" height="128" fill="url(#glow)"/>
+    <g fill="#FCD3AA">
+      <circle cx="19" cy="19" r="1.15" opacity=".78"/>
+      <circle cx="43" cy="12.5" r=".6" opacity=".37"/>
+      <path d="M29 19.5Q29.6 23.2 33 24Q29.6 24.8 29 28.5Q28.4 24.8 25 24Q28.4 23.2 29 19.5Z" opacity=".42"/>
+      <circle cx="91" cy="18" r=".75" opacity=".45"/>
+    </g>
+    <path d="M60 66C63 60 68 58 74 58C76 50 83 46 91 48C96 40 104 37 112 40C118 34 126 32 134 36V69H60Z" fill="url(#distant)"/>
+    <path d="M-8 78C4 70 17 71 26 80C36 77 47 84 49 94C59 88 72 88 81 94C91 98 96 106 97 113C109 114 119 120 122 130H-8Z" fill="url(#cloud)"/>
+    <path d="M-8 105C4 95 16 96 26 104C37 101 50 104 56 113C69 109 79 114 85 129H-8Z" fill="url(#foreground)" opacity=".8"/>
+    <use xlink:href="#letters" transform="translate(0 1.8)" fill="#39170D" opacity=".42"/>
+    <use xlink:href="#letters" fill="url(#ink)"/>
+  </g>
+  <rect x="1" y="1" width="126" height="126" rx="29" fill="none" stroke="url(#rim)" stroke-width="1.15"/>
+</svg>

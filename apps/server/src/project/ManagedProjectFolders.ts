@@ -2,6 +2,7 @@ import {
   CommandId,
   GitCommandError,
   type GitManagerServiceError,
+  type ProjectCreateNewLocation,
   ProjectId,
   type ProjectScript,
   type ThreadId,
@@ -95,6 +96,7 @@ export class NamedProjectFolderError extends Schema.TaggedError<NamedProjectFold
   },
 ) {
   override get message(): string {
+    if (this.cause === "Synced workspace is not configured.") return this.cause;
     return isGitCommandError(this.cause) && isMissingExecutable(this.cause.cause)
       ? "Git isn't installed on this machine. Install Git to create a project."
       : "Failed to create the project folder.";
@@ -131,6 +133,7 @@ export class ManagedProjectFolders extends Context.Service<
     /** Removes failed/cancelled creations' folders only while no project owns them. */
     readonly createNamedProject: (input: {
       readonly name: string;
+      readonly destination?: ProjectCreateNewLocation;
       readonly scripts?: readonly ProjectScript[];
     }) => Effect.Effect<
       {
@@ -437,8 +440,16 @@ const make = Effect.gen(function* () {
 
   const claimNamedFolder = Effect.fn("ManagedProjectFolders.claimNamedFolder")(function* (
     name: string,
+    destination?: ProjectCreateNewLocation,
   ) {
-    const projectRoot = (yield* workspaceRoot) ?? namedProjectsRoot;
+    const syncedRoot = destination === "projects" ? null : yield* workspaceRoot;
+    if (destination === "syncedWorkspace" && syncedRoot === null) {
+      return yield* new NamedProjectFolderError({
+        folder: namedProjectsRoot,
+        cause: "Synced workspace is not configured.",
+      });
+    }
+    const projectRoot = syncedRoot ?? namedProjectsRoot;
     yield* fileSystem
       .makeDirectory(projectRoot, { recursive: true })
       .pipe(
@@ -510,7 +521,7 @@ const make = Effect.gen(function* () {
   const createNamedProject: ManagedProjectFolders["Service"]["createNamedProject"] = Effect.fn(
     "ManagedProjectFolders.createNamedProject",
   )(function* (input) {
-    const workspaceRoot = yield* claimNamedFolder(input.name);
+    const workspaceRoot = yield* claimNamedFolder(input.name, input.destination);
     const removeFolder = fileSystem
       .remove(workspaceRoot, { recursive: true })
       .pipe(Effect.ignoreCause);

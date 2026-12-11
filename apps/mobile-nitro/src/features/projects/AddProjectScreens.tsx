@@ -931,16 +931,22 @@ export function AddProjectNewScreen() {
     environment?.offeredSourceControlProviders,
   );
   const [name, setName] = useState("");
+  const [destination, setDestination] = useState<"projects" | "syncedWorkspace">("projects");
   const [publishes, setPublishes] = useState(false);
   const [publishKind, setPublishKind] = useState<SourceControlProviderKind | null>(null);
   const publishTarget = getNewProjectPublishTarget(publishTargets, publishKind);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const trimmed = name.trim();
-  const pathPreview =
-    environment?.newProjectsRoot != null
-      ? getNewProjectPathPreview(environment.newProjectsRoot, trimmed)
-      : null;
+  const selectedDestination =
+    destination === "syncedWorkspace" && environment?.syncedWorkspaceRoot
+      ? "syncedWorkspace"
+      : "projects";
+  const projectRoot =
+    selectedDestination === "syncedWorkspace"
+      ? environment?.syncedWorkspaceRoot
+      : (environment?.localProjectsRoot ?? environment?.newProjectsRoot);
+  const pathPreview = projectRoot != null ? getNewProjectPathPreview(projectRoot, trimmed) : null;
   const showMachines = environments.length > 1 || (environment === null && environments.length > 0);
   // State lags a render behind, so a double tap could start a second create.
   const submittingRef = useRef(false);
@@ -954,7 +960,13 @@ export function AddProjectNewScreen() {
     const result = await runAtomCommand(
       appAtomRegistry,
       projectEnvironment.createNew,
-      { environmentId: environment.environmentId, input: { name: trimmed } },
+      {
+        environmentId: environment.environmentId,
+        input: {
+          name: trimmed,
+          ...(environment.localProjectsRoot === null ? {} : { destination: selectedDestination }),
+        },
+      },
       { reportFailure: false },
     );
     if (result._tag === "Failure") {
@@ -1042,13 +1054,42 @@ export function AddProjectNewScreen() {
                     : m(msg`Creates ${{ path: pathPreview }}`)
                   : showMachines
                     ? m(
-                        msg`Goes in ${{ path: environment.newProjectsRoot }} on ${{ environment: environment.label }}`,
+                        msg`Goes in ${{ path: projectRoot }} on ${{ environment: environment.label }}`,
                       )
-                    : m(msg`Goes in ${{ path: environment.newProjectsRoot }}`)}
+                    : m(msg`Goes in ${{ path: projectRoot }}`)}
               </Text>
             )}
           </View>
           {machines}
+          {environment.localProjectsRoot === null ||
+          environment.syncedWorkspaceRoot === null ? null : (
+            <GroupedSection key="location">
+              <GroupedRow
+                key="projects"
+                icon="folder"
+                title={m(msg("Projects folder"))}
+                subtitle={environment.localProjectsRoot}
+                accessory={
+                  selectedDestination === "projects" ? (
+                    <Icon name="checkmark" size={17} color={theme.primary} />
+                  ) : undefined
+                }
+                onPress={() => setDestination("projects")}
+              />
+              <GroupedRow
+                key="synced"
+                icon="folder.badge.gearshape"
+                title={m(msg("Synced workspace"))}
+                subtitle={environment.syncedWorkspaceRoot}
+                accessory={
+                  selectedDestination === "syncedWorkspace" ? (
+                    <Icon name="checkmark" size={17} color={theme.primary} />
+                  ) : undefined
+                }
+                onPress={() => setDestination("syncedWorkspace")}
+              />
+            </GroupedSection>
+          )}
           {publishTarget === null ? null : (
             <GroupedSection key="publish">
               <GroupedRow

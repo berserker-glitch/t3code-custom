@@ -25,7 +25,9 @@ export function buildRuntimeInstructions(runtime: {
   /** False when the session's system prompt already carries the linking instructions. */
   readonly pullRequestLinking?: boolean;
   /** Adds the folder list of a multi-folder thread. */
-  readonly runtimePolicy?: Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace"> | undefined;
+  readonly runtimePolicy?:
+    | Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace" | "executionTarget">
+    | undefined;
 }): string {
   const harness = toSingleLine(runtime.harness);
   const model = toSingleLine(runtime.model ?? "");
@@ -76,8 +78,18 @@ const folderPath = (value: string) =>
 
 /** Lists a multi-folder thread's folders. Empty for single-folder threads, so their text is unchanged. */
 export function buildWorkspaceInstructions(
-  runtimePolicy: Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace">,
+  runtimePolicy: Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace" | "executionTarget">,
 ): string {
+  const executionTarget = runtimePolicy.executionTarget;
+  if (executionTarget !== undefined) {
+    return [
+      "<remote_workspace>",
+      `This thread edits project ${executionTarget.projectId} on environment ${executionTarget.environmentId} through T3 workspace tools.`,
+      "The provider machine's local checkout is read-only. Do not edit files or run project commands there; use t3_workspace_read, t3_workspace_write, and t3_workspace_run with the exact environmentId and projectId above.",
+      "T3 gives this thread a private Git worktree on that environment. Check t3_workspace_status before finishing. Use t3_workspace_merge to integrate changes. If it returns conflictPaths, inspect and resolve those files in the private worktree, call t3_workspace_resolve with the paths you resolved, then retry t3_workspace_merge. Keep unresolved paths out of the shared checkout.",
+      "</remote_workspace>",
+    ].join("\n");
+  }
   const workspace = runtimePolicy.workspace;
   if (workspace === undefined || workspace.folders.length === 0) return "";
   const head = [

@@ -127,6 +127,8 @@ interface EnvironmentOption {
   readonly machine: EnvironmentMachineKind;
   readonly baseDirectory: string | null;
   readonly newProjectsRoot: string | null;
+  readonly localProjectsRoot: string | null;
+  readonly syncedWorkspaceRoot: string | null;
   readonly connectionState: EnvironmentConnectionPhase;
   readonly connectionError: string | null;
   readonly i18nConnectionError?: MarkedText;
@@ -493,6 +495,8 @@ function useEnvironmentOptions(
         machine: resolveEnvironmentMachineKind(config ?? null),
         baseDirectory: config?.settings.addProjectBaseDirectory ?? null,
         newProjectsRoot: config?.newProjectsRoot ?? null,
+        localProjectsRoot: config?.localProjectsRoot ?? null,
+        syncedWorkspaceRoot: config?.settings.syncedWorkspace?.directory ?? null,
         connectionState: runtime?.connectionState ?? "available",
         connectionError: runtime?.connectionError ?? null,
         ...(runtime?.i18nConnectionError === undefined
@@ -1259,6 +1263,7 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
     environment?.offeredSourceControlProviders,
   );
   const [name, setName] = useState("");
+  const [destination, setDestination] = useState<"projects" | "syncedWorkspace">("projects");
   const [publishes, setPublishes] = useState(false);
   const [publishKind, setPublishKind] = useState<SourceControlProviderKind | null>(null);
   const publishTarget = getNewProjectPublishTarget(publishTargets, publishKind);
@@ -1266,10 +1271,16 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
   const [error, setError] = useState<string | null>(null);
   const trimmedName = name.trim();
   const gt = useGT();
+  const selectedDestination =
+    destination === "syncedWorkspace" && environment?.syncedWorkspaceRoot
+      ? "syncedWorkspace"
+      : "projects";
+  const projectRoot =
+    selectedDestination === "syncedWorkspace"
+      ? environment?.syncedWorkspaceRoot
+      : (environment?.localProjectsRoot ?? environment?.newProjectsRoot);
   const pathPreview =
-    environment?.newProjectsRoot != null
-      ? getNewProjectPathPreview(environment.newProjectsRoot, trimmedName)
-      : null;
+    projectRoot != null ? getNewProjectPathPreview(projectRoot, trimmedName) : null;
 
   const showMachines =
     environmentOptions.length > 1 || (environment === null && environmentOptions.length > 0);
@@ -1318,7 +1329,10 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
     setIsSubmitting(true);
     const result = await createNew({
       environmentId: environment.environmentId,
-      input: { name: trimmedName },
+      input: {
+        name: trimmedName,
+        ...(environment.localProjectsRoot === null ? {} : { destination: selectedDestination }),
+      },
     });
     if (AsyncResult.isFailure(result)) {
       submittingRef.current = false;
@@ -1405,11 +1419,44 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
                   ? gt`Creates ${{ path: pathPreview }} on ${{ environment: environment.label }}`
                   : gt`Creates ${{ path: pathPreview }}`
                 : showMachines
-                  ? gt`Goes in ${{ path: environment.newProjectsRoot }} on ${{ environment: environment.label }}`
-                  : gt`Goes in ${{ path: environment.newProjectsRoot }}`}
+                  ? gt`Goes in ${{ path: projectRoot }} on ${{ environment: environment.label }}`
+                  : gt`Goes in ${{ path: projectRoot }}`}
             </Text>
           ) : null}
           {machineRows}
+          {environment.localProjectsRoot !== null && environment.syncedWorkspaceRoot !== null ? (
+            <ListSection>
+              <ListRow
+                title={gt`Projects folder`}
+                icon={
+                  <SymbolView
+                    name="folder"
+                    size={Platform.OS === "android" ? 24 : 17}
+                    tintColorClassName="accent-icon"
+                    type="monochrome"
+                  />
+                }
+                selected={selectedDestination === "projects"}
+                disabled={isSubmitting}
+                isFirst
+                onPress={() => setDestination("projects")}
+              />
+              <ListRow
+                title={gt`Synced workspace`}
+                icon={
+                  <SymbolView
+                    name="folder.badge.gearshape"
+                    size={Platform.OS === "android" ? 24 : 17}
+                    tintColorClassName="accent-icon"
+                    type="monochrome"
+                  />
+                }
+                selected={selectedDestination === "syncedWorkspace"}
+                disabled={isSubmitting}
+                onPress={() => setDestination("syncedWorkspace")}
+              />
+            </ListSection>
+          ) : null}
           {publishTarget !== null ? (
             <ListSection>
               <ListRow

@@ -1455,6 +1455,21 @@ export const SyncedWorkspace = Schema.Struct({
 });
 export type SyncedWorkspace = typeof SyncedWorkspace.Type;
 
+export const WORKSPACE_SYNC_WAKE_ROUTE = "/api/peer-link/workspace-sync-wake";
+export const WorkspaceSyncWake = Schema.Struct({
+  repository: SyncedWorkspace.fields.repository.check(Schema.isMaxLength(256)),
+  revision: Schema.String.check(Schema.isPattern(/^[a-f\d]{40}$/)),
+});
+export type WorkspaceSyncWake = typeof WorkspaceSyncWake.Type;
+
+export const SyncedWorkspaceProjectProgress = Schema.Struct({
+  fileTree: Schema.NullOr(Schema.String),
+  checkpointFiles: Schema.NullOr(Schema.Int),
+  pendingUpload: Schema.NullOr(Schema.Int),
+  pendingApply: Schema.NullOr(Schema.Int),
+});
+export type SyncedWorkspaceProjectProgress = typeof SyncedWorkspaceProjectProgress.Type;
+
 export const SyncedWorkspaceStatus = Schema.Struct({
   phase: Schema.Literals(["disabled", "waiting", "syncing", "synced", "error"]),
   repository: Schema.NullOr(Schema.String),
@@ -1462,6 +1477,7 @@ export const SyncedWorkspaceStatus = Schema.Struct({
   revision: Schema.NullOr(Schema.String),
   lastSyncedAt: Schema.NullOr(Schema.String),
   error: Schema.NullOr(Schema.String),
+  project: Schema.optionalKey(Schema.NullOr(SyncedWorkspaceProjectProgress)),
 });
 export type SyncedWorkspaceStatus = typeof SyncedWorkspaceStatus.Type;
 

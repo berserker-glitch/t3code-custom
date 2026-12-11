@@ -529,6 +529,19 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
           : currentDraft.workspaceExplicit || currentDraft.worktreePath !== null
             ? {}
             : defaultWorkspace;
+      const originalWorkspacePath = logicalProjectEnvironments.find(
+        (candidate) => candidate.environmentId === originalDraft.environmentId,
+      )?.syncedPath;
+      const executionTarget =
+        currentDraft.executionTarget ??
+        (selection !== undefined && target.environmentId !== originalDraft.environmentId
+          ? {
+              ...scopeProjectRef(originalDraft.environmentId, originalDraft.projectId),
+              ...(originalWorkspacePath === undefined
+                ? {}
+                : { workspacePath: originalWorkspacePath }),
+            }
+          : undefined);
       if (triagePrompt !== undefined) {
         // Read now, so text typed while the machine prepared the session is kept.
         const prompt = getComposerDraft(draftId)?.prompt ?? "";
@@ -551,13 +564,19 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
           deriveLogicalProjectKeyFromSettings(destination, projectGroupingSettings),
           projectRef,
           draftId,
-          { environmentSelection: "manual", loadBalancedEnvironmentId: null, ...workspace },
+          {
+            environmentSelection: "manual",
+            loadBalancedEnvironmentId: null,
+            ...(executionTarget ? { executionTarget } : {}),
+            ...workspace,
+          },
         );
       } else {
         setDraftThreadContext(draftId, {
           projectRef,
           environmentSelection: "manual",
           loadBalancedEnvironmentId: null,
+          ...(executionTarget ? { executionTarget } : {}),
           ...workspace,
         });
       }

@@ -27,6 +27,7 @@ import {
   EnvironmentContextRecord,
   type ServerProvider,
   type ScopedProjectRef,
+  type OrchestrationV2ExecutionTarget,
   type ScopedThreadRef,
   ThreadId,
   SnapShotSource,
@@ -410,6 +411,13 @@ const PersistedDraftThreadState = Schema.Struct({
   logicalProjectKey: Schema.optionalKey(Schema.String),
   environmentSelection: Schema.optionalKey(Schema.Literals(["auto", "manual"])),
   loadBalancedEnvironmentId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  executionTarget: Schema.optionalKey(
+    Schema.Struct({
+      environmentId: Schema.String,
+      projectId: ProjectId,
+      workspacePath: Schema.optional(Schema.String),
+    }),
+  ),
   createdAt: Schema.String,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
@@ -504,6 +512,9 @@ export function composerDraftHasUserContent(
   );
 }
 
+type DraftExecutionTarget = ScopedProjectRef &
+  Pick<OrchestrationV2ExecutionTarget, "workspacePath">;
+
 export interface DraftSessionState {
   threadId: ThreadId;
   environmentId: EnvironmentId;
@@ -520,6 +531,8 @@ export interface DraftSessionState {
   startFromOrigin: boolean;
   /** The user chose the workspace; without it a draft moving machine takes the new project's default. */
   workspaceExplicit?: true;
+  /** Workspace machine kept while the draft moves to a remote provider machine. */
+  executionTarget?: DraftExecutionTarget;
   /** Linked to the thread when the draft is sent on this branch. */
   checkoutPullRequest?: DraftCheckoutPullRequest;
   /**
@@ -599,6 +612,7 @@ interface ComposerDraftStoreState {
       interactionMode?: ProviderInteractionMode;
       environmentSelection?: "auto" | "manual";
       loadBalancedEnvironmentId?: EnvironmentId | null;
+      executionTarget?: DraftExecutionTarget | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
     },
   ) => void;
@@ -617,6 +631,7 @@ interface ComposerDraftStoreState {
       interactionMode?: ProviderInteractionMode;
       environmentSelection?: "auto" | "manual";
       loadBalancedEnvironmentId?: EnvironmentId | null;
+      executionTarget?: DraftExecutionTarget | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
     },
   ) => void;
@@ -634,6 +649,7 @@ interface ComposerDraftStoreState {
       interactionMode?: ProviderInteractionMode;
       environmentSelection?: "auto" | "manual";
       loadBalancedEnvironmentId?: EnvironmentId | null;
+      executionTarget?: DraftExecutionTarget | null;
       checkoutPullRequest?: DraftCheckoutPullRequest | null;
       worktreeRepositories?: ReadonlyArray<string> | null;
     },
@@ -1744,6 +1760,7 @@ function createDraftThreadState(
     interactionMode?: ProviderInteractionMode;
     environmentSelection?: "auto" | "manual";
     loadBalancedEnvironmentId?: EnvironmentId | null;
+    executionTarget?: DraftExecutionTarget | null;
     checkoutPullRequest?: DraftCheckoutPullRequest | null;
   },
 ): DraftThreadState {
@@ -1767,6 +1784,12 @@ function createDraftThreadState(
     options?.startFromOrigin === undefined
       ? (existingThread?.startFromOrigin ?? false)
       : options.startFromOrigin;
+  const executionTarget =
+    options?.executionTarget === undefined
+      ? projectChanged
+        ? undefined
+        : existingThread?.executionTarget
+      : (options.executionTarget ?? undefined);
   const environmentSelection =
     options?.environmentSelection ?? existingThread?.environmentSelection;
   const checkoutPullRequest = resolveCheckoutPullRequest(
@@ -1798,6 +1821,7 @@ function createDraftThreadState(
     envMode:
       options?.envMode ?? (nextWorktreePath ? "worktree" : (existingThread?.envMode ?? "local")),
     startFromOrigin: nextStartFromOrigin,
+    ...(executionTarget ? { executionTarget } : {}),
     ...((options?.workspaceExplicit ?? existingThread?.workspaceExplicit)
       ? { workspaceExplicit: true as const }
       : {}),
@@ -1845,6 +1869,18 @@ function scopedThreadRefsEqual(
   return left.environmentId === right.environmentId && left.threadId === right.threadId;
 }
 
+function scopedProjectRefsEqual(
+  left: DraftExecutionTarget | null | undefined,
+  right: DraftExecutionTarget | null | undefined,
+): boolean {
+  return (
+    left === right ||
+    (left?.environmentId === right?.environmentId &&
+      left?.projectId === right?.projectId &&
+      left?.workspacePath === right?.workspacePath)
+  );
+}
+
 function isDraftThreadPromoting(draftThread: DraftThreadState | null | undefined): boolean {
   return draftThread?.promotedTo !== null && draftThread?.promotedTo !== undefined;
 }
@@ -1865,6 +1901,7 @@ function draftThreadsEqual(left: DraftThreadState | undefined, right: DraftThrea
     left.worktreePath === right.worktreePath &&
     left.envMode === right.envMode &&
     left.startFromOrigin === right.startFromOrigin &&
+    scopedProjectRefsEqual(left.executionTarget, right.executionTarget) &&
     left.workspaceExplicit === right.workspaceExplicit &&
     checkoutPullRequestsEqual(left.checkoutPullRequest, right.checkoutPullRequest) &&
     worktreeRepositoriesEqual(left.worktreeRepositories, right.worktreeRepositories) &&
@@ -1983,6 +2020,29 @@ function normalizePersistedDraftThreads(
       const checkoutPullRequest = normalizePersistedCheckoutPullRequest(
         candidateDraftThread.checkoutPullRequest,
       );
+      const executionTargetValue = candidateDraftThread.executionTarget;
+      const executionTargetRecord =
+        executionTargetValue && typeof executionTargetValue === "object"
+          ? (executionTargetValue as Record<string, unknown>)
+          : null;
+      const executionTarget =
+        executionTargetRecord &&
+        typeof executionTargetRecord.environmentId === "string" &&
+        executionTargetRecord.environmentId.length > 0 &&
+        typeof executionTargetRecord.projectId === "string" &&
+        executionTargetRecord.projectId.length > 0
+          ? {
+              ...scopeProjectRef(
+                executionTargetRecord.environmentId as EnvironmentId,
+                executionTargetRecord.projectId as ProjectId,
+              ),
+              ...(typeof executionTargetRecord.workspacePath === "string" &&
+              executionTargetRecord.workspacePath.trim().length > 0 &&
+              executionTargetRecord.workspacePath.length <= 2048
+                ? { workspacePath: executionTargetRecord.workspacePath }
+                : {}),
+            }
+          : undefined;
       const promotedToCandidate = candidateDraftThread.promotedTo;
       const promotedToRecord =
         promotedToCandidate && typeof promotedToCandidate === "object"
@@ -2030,6 +2090,7 @@ function normalizePersistedDraftThreads(
         worktreePath: normalizedWorktreePath,
         envMode: normalizeDraftThreadEnvMode(candidateDraftThread.envMode, normalizedWorktreePath),
         startFromOrigin,
+        ...(executionTarget ? { executionTarget } : {}),
         ...(candidateDraftThread.workspaceExplicit === true ? { workspaceExplicit: true } : {}),
         ...(candidateDraftThread.environmentSelection === "manual" ||
         candidateDraftThread.environmentSelection === "auto"
@@ -2820,6 +2881,19 @@ function toHydratedDraftThreadState(
     worktreePath: persistedDraftThread.worktreePath,
     envMode: persistedDraftThread.envMode,
     startFromOrigin: persistedDraftThread.startFromOrigin,
+    ...(persistedDraftThread.executionTarget
+      ? {
+          executionTarget: {
+            ...scopeProjectRef(
+              persistedDraftThread.executionTarget.environmentId as EnvironmentId,
+              persistedDraftThread.executionTarget.projectId,
+            ),
+            ...(persistedDraftThread.executionTarget.workspacePath === undefined
+              ? {}
+              : { workspacePath: persistedDraftThread.executionTarget.workspacePath }),
+          },
+        }
+      : {}),
     ...(persistedDraftThread.workspaceExplicit ? { workspaceExplicit: true } : {}),
     ...(persistedDraftThread.environmentSelection
       ? { environmentSelection: persistedDraftThread.environmentSelection }
@@ -3086,6 +3160,12 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               options.startFromOrigin === undefined
                 ? existing.startFromOrigin
                 : options.startFromOrigin;
+            const executionTarget =
+              options.executionTarget === undefined
+                ? projectChanged
+                  ? undefined
+                  : existing.executionTarget
+                : (options.executionTarget ?? undefined);
             const environmentSelection =
               options.environmentSelection ??
               (options.branch != null || options.worktreePath != null
@@ -3125,6 +3205,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               envMode:
                 options.envMode ?? (nextWorktreePath ? "worktree" : (existing.envMode ?? "local")),
               startFromOrigin: nextStartFromOrigin,
+              ...(executionTarget ? { executionTarget } : {}),
               ...((options.workspaceExplicit ?? existing.workspaceExplicit)
                 ? { workspaceExplicit: true as const }
                 : {}),
@@ -3145,6 +3226,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               nextDraftThread.worktreePath === existing.worktreePath &&
               nextDraftThread.envMode === existing.envMode &&
               nextDraftThread.startFromOrigin === existing.startFromOrigin &&
+              scopedProjectRefsEqual(nextDraftThread.executionTarget, existing.executionTarget) &&
               nextDraftThread.workspaceExplicit === existing.workspaceExplicit &&
               checkoutPullRequestsEqual(
                 nextDraftThread.checkoutPullRequest,

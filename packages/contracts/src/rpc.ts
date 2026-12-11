@@ -1815,7 +1815,9 @@ const WsProjectsEnsureScratchRpc = Rpc.make(WS_METHODS.projectsEnsureScratch, {
 });
 
 const WsSubscribeSyncedWorkspaceRpc = Rpc.make(WS_METHODS.subscribeSyncedWorkspace, {
-  payload: Schema.Struct({}),
+  payload: Schema.Struct({
+    projectPath: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4096))),
+  }),
   success: SyncedWorkspaceStatus,
   error: EnvironmentAuthorizationError,
   stream: true,

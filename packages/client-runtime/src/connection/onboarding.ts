@@ -146,6 +146,12 @@ export const preparePairingRegistration = Effect.fn(
   ) {
     return yield* differentMachineError(descriptor.label);
   }
+  if (input.tailscaleMesh && descriptor.capabilities.tailscaleMesh !== true) {
+    return yield* new ConnectionBlockedError({
+      reason: "configuration",
+      ...translatableDetail(msg("This Tailscale mesh only supports T30 machines.")),
+    });
+  }
   const connectionId = bearerConnectionId(descriptor.environmentId, target.httpBaseUrl);
   const route = {
     target: new BearerConnectionTarget({

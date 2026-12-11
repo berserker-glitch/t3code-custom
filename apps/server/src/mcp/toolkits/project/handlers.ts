@@ -17,7 +17,9 @@ import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
@@ -32,6 +34,7 @@ import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.t
 import * as Repositories from "../../../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
+import * as ServerConfig from "../../../config.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -48,6 +51,7 @@ import {
 } from "../../delegatedTaskModes.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
+import { syncedWorkspaceProjectPath } from "../../../workspace/syncedWorkspaceProjectPath.ts";
 import * as OrchestrationMcp from "../../OrchestratorMcpService.ts";
 import { firstLineTitle } from "../../firstLineTitle.ts";
 import { newCommandId, readCaller, resolveProjectId, unavailable } from "../../threadAccess.ts";
@@ -334,6 +338,40 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                 ),
               }
             : input.workspaceStrategy;
+        let inheritedExecutionTarget =
+          caller?.executionTarget !== undefined && caller.projectId === projectId
+            ? caller.executionTarget
+            : undefined;
+        const sender = scope.client?.senderThread;
+        if (
+          inheritedExecutionTarget === undefined &&
+          caller === undefined &&
+          sender?.executionTarget !== undefined &&
+          sender.executionTarget.workspacePath !== undefined &&
+          project !== undefined
+        ) {
+          const settings = yield* ServerSettings.ServerSettingsService.pipe(
+            Effect.flatMap((service) => service.getSettings),
+            Effect.map((settings) => settings.syncedWorkspace),
+            Effect.orElseSucceed(() => null),
+          );
+          if (settings !== null) {
+            const [server, path, home] = yield* Effect.all([
+              ServerConfig.ServerConfig,
+              Path.Path,
+              HostProcess.HomeDirectory,
+            ]);
+            const workspacePath = syncedWorkspaceProjectPath({
+              path,
+              workspaceRoot: project.workspaceRoot,
+              directory: settings.directory,
+              baseDir: server.baseDir,
+              home,
+            });
+            if (workspacePath === sender.executionTarget.workspacePath)
+              inheritedExecutionTarget = sender.executionTarget;
+          }
+        }
         let validatedModelSelection = input.modelSelection;
         if (!replaying && input.modelSelection !== undefined) {
           const requestedSelection = input.modelSelection;
@@ -492,6 +530,9 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           ...(input.generateTitle === undefined ? {} : { generateTitle: input.generateTitle }),
           ...(input.generateTitle === true ? {} : { titleRenamed: true }),
           modelSelection,
+          ...(inheritedExecutionTarget === undefined
+            ? {}
+            : { executionTarget: inheritedExecutionTarget }),
           runtimeMode: startedRuntimeMode,
           interactionMode,
           // A worker gets its caller's tools as they are now; later changes stay with the caller.

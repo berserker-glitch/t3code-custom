@@ -160,6 +160,33 @@ export function TailscaleMeshSettings({
       found._tag === "Success" && found.value.environments[0]
         ? tailnetDnsSuffix(found.value.environments[0].httpBaseUrl)
         : tailnet;
+    const errors: string[] = [];
+    if (foundTailnet !== null) {
+      for (const source of hosts) {
+        const sourceMachine = machines.get(source.environmentId);
+        if (
+          !canConfigure.has(source.environmentId) ||
+          (sourceMachine === undefined && source.environmentId !== scanHost.environmentId) ||
+          (sourceMachine !== undefined &&
+            tailnetDnsSuffix(sourceMachine.httpBaseUrl) !== foundTailnet)
+        )
+          continue;
+        const linkedPeers = (linksBySource.get(source.environmentId) ?? [])
+          .filter(hasFullTailscaleLink)
+          .filter((peer) => peer.urls.some((url) => tailnetDnsSuffix(url) === foundTailnet))
+          .map((peer) => peer.environmentId);
+        const current =
+          catalog.get(source.environmentId)?.serverConfig?.settings.tailscaleMeshPeers ?? [];
+        const next = [...new Set([...current, ...linkedPeers])];
+        if (next.length === current.length) continue;
+        const saved = await saveSettings({
+          environmentId: source.environmentId,
+          input: { patch: { tailscaleMeshPeers: next } },
+        });
+        if (saved._tag === "Failure")
+          errors.push(gt`Could not enable automatic imports on ${{ machine: source.label }}.`);
+      }
+    }
     for (const machine of rows) {
       const peer = machine.environmentId;
       const source = via.get(peer);
@@ -170,11 +197,15 @@ export function TailscaleMeshSettings({
       return [
         thrownErrorMessage(squashAtomCommandFailure(found), m) ??
           gt`Could not find Tailscale machines.`,
+        ...errors,
       ];
     }
-    return found.value.environments.length === 0
-      ? [gt`No t30 servers answered over Tailscale HTTPS.`]
-      : [];
+    return [
+      ...(found.value.environments.length === 0
+        ? [gt`No t30 servers answered over Tailscale HTTPS.`]
+        : []),
+      ...errors,
+    ];
   };
 
   const build = async () => {
@@ -341,6 +372,7 @@ export function TailscaleMeshSettings({
                           environmentId: row.environmentId,
                           label: row.label,
                           host: row.httpBaseUrl,
+                          tailscaleMesh: true,
                         })
                       }
                     >
