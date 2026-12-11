@@ -11057,5 +11057,7 @@
   "a4afcaeedc8801e4": ["Machines at this checkpoint: ", ["matching"], " of ", ["total"]],
   "a23ffc6bcf7d9ad0": "Workspace machines",
   "978400b8a949a98e": "Different checkpoint",
-  "9478151e881c5475": "Counts are for the project folder. This thread uses a separate checkout."
+  "9478151e881c5475": "Counts are for the project folder. This thread uses a separate checkout.",
+  "4133e703100ca32f": "Add this folder as a project on this T30 machine to commit and push with its GitHub credentials.",
+  "c8d10c8c475f2508": ["Commit and push run on", " ", {"i": 1, "v": "v"}, " using that machine's GitHub credentials."]
 }

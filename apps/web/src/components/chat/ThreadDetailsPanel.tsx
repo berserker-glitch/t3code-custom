@@ -7,10 +7,14 @@ import type {
   ResolvedKeybindingsConfig,
   ThreadId,
 } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import { syncedWorkspaceProjectPath } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  sameSyncedWorkspace,
+  syncedWorkspaceProjectPath,
+} from "@t3tools/client-runtime/state/project-grouping";
 
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
@@ -18,6 +22,7 @@ import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
+import { T, Var } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
@@ -44,7 +49,10 @@ import {
 } from "./threadDetailsItems";
 import { ThreadDetailsBlocks } from "./ThreadDetailsBlocks";
 import { useClientSettings } from "../../hooks/useSettings";
-import { useProject, useServerConfigs } from "../../state/entities";
+import { useProject, useProjects, useServerConfigs } from "../../state/entities";
+import { localEnvironmentIdAtom } from "../../state/primaryEnvironment";
+import { useEnvironments } from "../../state/environments";
+import { useEnvironmentShellHasSnapshot } from "../../state/shell";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentQuery } from "../../state/query";
 import { ThreadDetailsThreadPrRows } from "./ThreadDetailsPrRows";
@@ -110,7 +118,94 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   );
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
-  const serverConfig = useServerConfigs().get(props.environmentId);
+  const executionTarget = props.executionTarget ?? null;
+  const executionProject = useProject(
+    executionTarget
+      ? scopeProjectRef(executionTarget.environmentId, executionTarget.projectId)
+      : null,
+  );
+  const serverConfigs = useServerConfigs();
+  const serverConfig = serverConfigs.get(props.environmentId);
+  const localEnvironmentId = useAtomValue(localEnvironmentIdAtom);
+  const localEnvironmentHasSnapshot = useEnvironmentShellHasSnapshot(localEnvironmentId);
+  const localEnvironment = localEnvironmentId ? serverConfigs.get(localEnvironmentId) : undefined;
+  const projects = useProjects();
+  const { environments } = useEnvironments();
+  const sourceGitEnvironmentId = executionTarget?.environmentId ?? props.environmentId;
+  const sourceGitProject = executionTarget ? executionProject : project;
+  const sourceGitWorkspace = serverConfigs.get(sourceGitEnvironmentId)?.settings.syncedWorkspace;
+  const sourceGitWorkspacePath =
+    executionTarget?.workspacePath ??
+    (sourceGitProject && sourceGitWorkspace
+      ? syncedWorkspaceProjectPath(sourceGitWorkspace, sourceGitProject.workspaceRoot, {
+          includeRoot: true,
+        })
+      : null);
+  const localSyncedWorkspace = localEnvironment?.settings.syncedWorkspace;
+  const matchingLocalGitProjects =
+    localEnvironmentId &&
+    sourceGitWorkspace &&
+    localSyncedWorkspace &&
+    sourceGitWorkspacePath !== null &&
+    sameSyncedWorkspace(sourceGitWorkspace, localSyncedWorkspace)
+      ? projects.filter(
+          (candidate) =>
+            candidate.environmentId === localEnvironmentId &&
+            syncedWorkspaceProjectPath(localSyncedWorkspace, candidate.workspaceRoot, {
+              includeRoot: true,
+            }) === sourceGitWorkspacePath,
+        )
+      : [];
+  const localGitProject =
+    localEnvironmentId === sourceGitEnvironmentId
+      ? sourceGitProject
+      : matchingLocalGitProjects.length === 1
+        ? matchingLocalGitProjects[0]
+        : null;
+  const routeGitToLocalMachine =
+    executionTarget !== null ||
+    sourceGitEnvironmentId !== localEnvironmentId ||
+    sourceGitWorkspacePath !== null;
+  const gitActionsUseProjectRoot =
+    executionTarget !== null || localEnvironmentId !== sourceGitEnvironmentId;
+  const gitActionEnvironmentId = routeGitToLocalMachine
+    ? localGitProject
+      ? localEnvironmentId
+      : null
+    : props.environmentId;
+  const gitActionProject = routeGitToLocalMachine ? localGitProject : project;
+  const gitActionCwd = routeGitToLocalMachine
+    ? localGitProject
+      ? gitActionsUseProjectRoot
+        ? localGitProject.workspaceRoot
+        : props.gitCwd
+      : null
+    : props.gitCwd;
+  const gitActionsUseLocalMachine =
+    routeGitToLocalMachine &&
+    localGitProject !== null &&
+    gitActionEnvironmentId === localEnvironmentId;
+  const gitActionEnvironmentLabel = environments.find(
+    (environment) => environment.environmentId === gitActionEnvironmentId,
+  )?.label;
+  const gitActionServerConfig =
+    gitActionEnvironmentId === null ? undefined : serverConfigs.get(gitActionEnvironmentId);
+  const offersGitActions =
+    gitActionCwd !== null &&
+    gitActionServerConfig !== undefined &&
+    gitActionProject !== null &&
+    !isScratchProject(gitActionProject, gitActionServerConfig.scratchWorkspaceRoot);
+  const gitActionTracksFolders = (gitActionProject?.trackedFolders?.length ?? 0) > 0;
+  const gitActionFolderIsRepo = gitActionsUseLocalMachine || props.isGitRepo;
+  const gitTargetResolutionReady =
+    localEnvironmentId === null ||
+    (localEnvironmentHasSnapshot &&
+      localEnvironment !== undefined &&
+      serverConfigs.has(sourceGitEnvironmentId) &&
+      (executionTarget?.workspacePath !== undefined || sourceGitProject !== null));
+  const gitTargetUnavailable =
+    routeGitToLocalMachine &&
+    (localEnvironmentId === null || (gitTargetResolutionReady && localGitProject === null));
   const workspaceProjectPath =
     project && serverConfig && !isScratchProject(project, serverConfig.scratchWorkspaceRoot)
       ? syncedWorkspaceProjectPath(serverConfig.settings.syncedWorkspace, project.workspaceRoot, {
@@ -131,6 +226,11 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const taskFolder = taskFolderQuery.data?.taskFolder ?? null;
   // A task folder's plain project directory can sit inside someone else's repository.
   const folderIsRepo = props.isGitRepo && taskFolder?.projectIsWorktree !== false;
+  const showThreadBranchControls =
+    offersGit &&
+    folderIsRepo &&
+    gitActionEnvironmentId === props.environmentId &&
+    executionTarget === null;
   // A No project thread's folder sits inside the shared scratch root, so it must never get git.
   // Until the config and project load, a No project thread looks like any other folder.
   const offersGit =
@@ -197,15 +297,20 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           environment: density === "full" && visible.environment,
           openIn: density !== "essential" && visible.openIn && props.showOpenInPicker,
           scripts: visible.scripts && props.activeProjectScripts !== undefined,
-          branch: offersGit && folderIsRepo && visible.branch,
+          branch: showThreadBranchControls && visible.branch,
           // Without a branch selector, linked pull requests still need somewhere to show.
-          pullRequests: !(offersGit && folderIsRepo) && visible.branch,
+          pullRequests: !showThreadBranchControls && visible.branch,
           // A plain folder that tracks repositories is not asked to become one itself.
-          git:
-            offersGit &&
-            props.activeProjectName !== undefined &&
-            (folderIsRepo || (!tracksFolders && taskFolder === null)) &&
-            (visible.gitActions || (visible.changes && folderIsRepo)),
+          git: gitTargetUnavailable
+            ? visible.gitActions
+            : offersGitActions &&
+              gitActionProject?.title !== undefined &&
+              (gitActionFolderIsRepo || (!gitActionTracksFolders && taskFolder === null)) &&
+              (visible.gitActions ||
+                (visible.changes &&
+                  gitActionFolderIsRepo &&
+                  gitActionEnvironmentId === props.environmentId &&
+                  executionTarget === null)),
           // Also for a project that tracks nothing: a thread can change a submodule.
           repositories: offersGit && density !== "essential" && visible.gitActions,
         };
@@ -282,20 +387,51 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 ) : null}
               </>
             ) : null,
-          git:
-            show.git && props.gitCwd ? (
+          git: gitTargetUnavailable ? (
+            <p role="status" className="px-2.5 py-1 text-xs text-muted-foreground">
+              <T>
+                Add this folder as a project on this T30 machine to commit and push with its GitHub
+                credentials.
+              </T>
+            </p>
+          ) : show.git && gitActionCwd && gitActionEnvironmentId ? (
+            <>
+              {gitActionsUseLocalMachine ? (
+                <p className="px-2.5 py-1 text-xs text-muted-foreground">
+                  <T>
+                    Commit and push run on{" "}
+                    <Var>{gitActionEnvironmentLabel ?? gitActionEnvironmentId}</Var> using that
+                    machine's GitHub credentials.
+                  </T>
+                </p>
+              ) : null}
               <GitActionsControl
                 compact={density !== "full"}
                 showActions={visible.gitActions}
-                showChanges={visible.changes}
-                gitCwd={props.gitCwd}
-                name={props.activeProjectName ?? ""}
-                workspaceMutationId={props.workspaceMutationId}
+                showChanges={
+                  visible.changes &&
+                  gitActionEnvironmentId === props.environmentId &&
+                  executionTarget === null
+                }
+                gitCwd={gitActionCwd}
+                name={gitActionProject?.title ?? props.activeProjectName ?? ""}
+                workspaceMutationId={
+                  gitActionEnvironmentId === props.environmentId && executionTarget === null
+                    ? props.workspaceMutationId
+                    : null
+                }
                 activeThreadRef={activeThreadRef}
+                sourceControlEnvironmentId={gitActionEnvironmentId}
+                tracksThreadBranch={executionTarget === null}
                 {...(props.draftId ? { draftId: props.draftId } : {})}
-                {...(props.onOpenChanges ? { onOpenChanges: props.onOpenChanges } : {})}
+                {...(props.onOpenChanges &&
+                gitActionEnvironmentId === props.environmentId &&
+                executionTarget === null
+                  ? { onOpenChanges: props.onOpenChanges }
+                  : {})}
               />
-            ) : null,
+            </>
+          ) : null,
           repositories: show.repositories ? (
             <ThreadRepositorySections
               environmentId={props.environmentId}

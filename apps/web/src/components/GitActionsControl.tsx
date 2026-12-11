@@ -168,6 +168,10 @@ interface GitActionsControlProps extends GitActionsViewProps {
   target: GitActionsTarget | null;
   /** Picks the environment and where toasts and links open. */
   threadRef: ScopedThreadRef | null;
+  /** Runs Git in a different environment while keeping the owning thread on its environment. */
+  sourceControlEnvironmentId?: ScopedThreadRef["environmentId"] | null;
+  /** Keeps checkout branches from being written back to a thread on another workspace. */
+  tracksThreadBranch?: boolean;
   /** The work the actions belong to: its settings apply, and a created pull request links to it. */
   owner?: { readonly threadId?: ThreadId; readonly projectId?: ProjectId };
   /** Absent when no thread's branch follows this folder; a new branch then needs no thread. */
@@ -182,6 +186,8 @@ interface ThreadGitActionsControlProps extends GitActionsViewProps {
   gitCwd: string | null;
   name: string;
   activeThreadRef: ScopedThreadRef | null;
+  sourceControlEnvironmentId?: ScopedThreadRef["environmentId"] | null;
+  tracksThreadBranch?: boolean;
   draftId?: DraftId;
 }
 
@@ -994,6 +1000,7 @@ function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
 export const GitActionsControl = memo(function GitActionsControl(props: GitActionsControlProps) {
   const checkoutKey = JSON.stringify([
     props.threadRef?.environmentId ?? null,
+    props.sourceControlEnvironmentId ?? null,
     props.target?.key ?? null,
     props.target?.cwd ?? null,
   ]);
@@ -1003,6 +1010,7 @@ export const GitActionsControl = memo(function GitActionsControl(props: GitActio
 function CheckoutGitActionsControl({
   target,
   threadRef: activeThreadRef,
+  sourceControlEnvironmentId: sourceControlEnvironmentIdOverride,
   owner,
   branchFollower,
   quietUntilWork = false,
@@ -1018,7 +1026,10 @@ function CheckoutGitActionsControl({
   const progressLabelId = useId();
   const gitCwd = target?.cwd ?? null;
   const panelAnchorRef = useRef<HTMLDivElement | null>(null);
-  const activeEnvironmentId = activeThreadRef?.environmentId ?? null;
+  const activeEnvironmentId =
+    sourceControlEnvironmentIdOverride === undefined
+      ? (activeThreadRef?.environmentId ?? null)
+      : sourceControlEnvironmentIdOverride;
   const canWriteSourceControl = useEnvironmentScope(
     activeEnvironmentId,
     AuthSourceControlWriteScope,
@@ -2113,6 +2124,8 @@ export default function ThreadGitActionsControl({
   gitCwd,
   name,
   activeThreadRef,
+  sourceControlEnvironmentId,
+  tracksThreadBranch,
   draftId,
   ...view
 }: ThreadGitActionsControlProps) {
@@ -2121,6 +2134,10 @@ export default function ThreadGitActionsControl({
     "thread branch metadata update",
   );
   const activeEnvironmentId = activeThreadRef?.environmentId ?? null;
+  const gitEnvironmentId =
+    sourceControlEnvironmentId === undefined ? activeEnvironmentId : sourceControlEnvironmentId;
+  const canFollowThreadBranch =
+    gitEnvironmentId === activeEnvironmentId && tracksThreadBranch !== false;
   // Subscribed so a granted or revoked scope re-renders the control that reads it on demand.
   useEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope);
   const activeServerThreadShell = useQuietThreadShell(activeThreadRef);
@@ -2138,14 +2155,15 @@ export default function ThreadGitActionsControl({
     activeServerThreadShell ?? activeServerThreadProjection?.projection.thread ?? null;
   const isLocalDraftThread = activeDraftThread !== null && activeServerThread === null;
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
-  const changesBaseRef = useDiffPanelStore((state) =>
+  const selectedChangesBaseRef = useDiffPanelStore((state) =>
     selectThreadBranchBaseRef(state, activeThreadRef),
   );
-  const sourceControlScope = { environmentId: activeEnvironmentId, cwd: gitCwd };
+  const changesBaseRef = canFollowThreadBranch ? selectedChangesBaseRef : null;
+  const sourceControlScope = { environmentId: gitEnvironmentId, cwd: gitCwd };
   // The same subscription the control below holds, so this adds no read of its own.
   const { data: gitStatus } = useEnvironmentQuery(
-    activeEnvironmentId !== null && gitCwd !== null
-      ? vcsEnvironment.status({ environmentId: activeEnvironmentId, input: { cwd: gitCwd } })
+    gitEnvironmentId !== null && gitCwd !== null
+      ? vcsEnvironment.status({ environmentId: gitEnvironmentId, input: { cwd: gitCwd } })
       : null,
   );
   const isGitActionRunning = useSourceControlActionRunning(
@@ -2154,7 +2172,7 @@ export default function ThreadGitActionsControl({
   );
 
   const persistThreadBranchSync = (branch: string | null, manualSelection = false) => {
-    if (!activeThreadRef) {
+    if (!activeThreadRef || !canFollowThreadBranch) {
       return;
     }
 
@@ -2201,7 +2219,7 @@ export default function ThreadGitActionsControl({
 
   // Until a clone finishes, the status names an unborn HEAD that the repository may never have.
   const activeProjectClone = useProjectClone(
-    activeDraftThread
+    activeDraftThread && canFollowThreadBranch
       ? scopeProjectRef(activeDraftThread.environmentId, activeDraftThread.projectId)
       : null,
   );
@@ -2209,7 +2227,13 @@ export default function ThreadGitActionsControl({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persists the draft thread branch when the live git status subscription reports a different branch
   useEffect(() => {
-    if (isGitActionRunning || isSelectingWorktreeBase || activeServerThread || isProjectCloning) {
+    if (
+      !canFollowThreadBranch ||
+      isGitActionRunning ||
+      isSelectingWorktreeBase ||
+      activeServerThread ||
+      isProjectCloning
+    ) {
       return;
     }
 
@@ -2225,6 +2249,7 @@ export default function ThreadGitActionsControl({
   }, [
     activeServerThread,
     activeDraftThread?.branch,
+    canFollowThreadBranch,
     gitStatus,
     isGitActionRunning,
     isProjectCloning,
@@ -2236,17 +2261,22 @@ export default function ThreadGitActionsControl({
       {...view}
       target={gitCwd === null ? null : { key: gitCwd, cwd: gitCwd, name }}
       threadRef={activeThreadRef}
+      sourceControlEnvironmentId={gitEnvironmentId}
       owner={{
         ...(activeServerThread ? { threadId: activeServerThread.id } : {}),
         ...(activeDraftThread ? { projectId: activeDraftThread.projectId } : {}),
       }}
-      branchFollower={{
-        canFollow: () =>
-          isLocalDraftThread ||
-          (activeEnvironmentId !== null &&
-            readEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope)),
-        follow: (branch) => persistThreadBranchSync(branch, true),
-      }}
+      branchFollower={
+        canFollowThreadBranch
+          ? {
+              canFollow: () =>
+                isLocalDraftThread ||
+                (activeEnvironmentId !== null &&
+                  readEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope)),
+              follow: (branch) => persistThreadBranchSync(branch, true),
+            }
+          : undefined
+      }
       quietUntilWork={draftId !== undefined || activeServerThreadShell?.latestRun === null}
       changesBaseRef={changesBaseRef}
     />
