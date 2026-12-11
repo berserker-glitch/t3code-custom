@@ -153,19 +153,25 @@ export const preparePairingRegistration = Effect.fn(
       ...translatableDetail(msg("This Tailscale mesh only supports T30 machines.")),
     });
   }
-  const reportPairingError = (error: ReturnType<typeof mapRemoteEnvironmentError>) =>
-    tailnetOrigin &&
-    descriptor.capabilities.tailscaleMesh !== true &&
-    error._tag === "ConnectionBlockedError" &&
-    error.reason === "authentication" &&
-    error.failureCause !== "clock_skew"
-      ? new ConnectionBlockedError({
-          ...error,
-          ...translatableDetail(
-            msg`This address reaches a T3 Code server. To pair with t30, paste the full pairing link from Sharing & access in t30 on ${{ host: descriptor.label }}.`,
-          ),
-        })
-      : error;
+  const mapPairingError = (error: Parameters<typeof mapRemoteEnvironmentError>[0]) => {
+    if (error._tag !== "EnvironmentAuthInvalidError" || error.reason !== "invalid_credential") {
+      return mapRemoteEnvironmentError(error);
+    }
+    if (error.dpopFailureReason !== undefined) {
+      return mapRemoteDpopEnvironmentError(error, "direct");
+    }
+    const message =
+      tailnetOrigin && descriptor.capabilities.tailscaleMesh !== true
+        ? msg`This address reaches a T3 Code server. To pair with t30, paste the full pairing link from Sharing & access in t30 on ${{ host: descriptor.label }}.`
+        : msg`This pairing code is incorrect, expired, or already used. Create a fresh link in Sharing & access on ${{ host: descriptor.label }} and paste it here.`;
+    return new ConnectionBlockedError({
+      reason: "authentication",
+      ...translatableDetail(message),
+      traceId: error.traceId,
+      hop: "server",
+      via: "direct",
+    });
+  };
   const connectionId = bearerConnectionId(descriptor.environmentId, target.httpBaseUrl);
   const route = {
     target: new BearerConnectionTarget({
@@ -209,14 +215,7 @@ export const preparePairingRegistration = Effect.fn(
       credential: target.credential,
       clientMetadata: presentation.metadata,
       dpopProof: dpopProof.value,
-    }).pipe(
-      // A rejected pairing code carries no DPoP reason; only a reported DPoP failure gets its hint.
-      Effect.mapError((error) =>
-        error._tag === "EnvironmentAuthInvalidError" && error.dpopFailureReason !== undefined
-          ? mapRemoteDpopEnvironmentError(error, "direct")
-          : reportPairingError(mapRemoteEnvironmentError(error)),
-      ),
-    );
+    }).pipe(Effect.mapError(mapPairingError));
     return new BearerConnectionRegistration({
       ...route,
       credential: new DpopConnectionCredential({
@@ -229,7 +228,7 @@ export const preparePairingRegistration = Effect.fn(
     httpBaseUrl: target.httpBaseUrl,
     credential: target.credential,
     clientMetadata: presentation.metadata,
-  }).pipe(Effect.mapError((error) => reportPairingError(mapRemoteEnvironmentError(error))));
+  }).pipe(Effect.mapError(mapPairingError));
 
   return new BearerConnectionRegistration({
     ...route,

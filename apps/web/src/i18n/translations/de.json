@@ -6723,7 +6723,6 @@
   "ee9249732796c1e0": "In einer anderen App verwenden (MCP)",
   "fd10d26cf062a1f3": "Link erstellen",
   "1565dfce5dec4b82": "Kopplungslink erstellen",
-  "b40e476b23c85e10": "Einen Einmal-Link erzeugen, mit dem sich ein anderes Gerät als autorisierter Client mit diesem Backend koppeln kann.",
   "f9688fef8cc2ff10": "Client-Bezeichnung (optional)",
   "f65d50129cd76fd7": "Einschränken, was der gekoppelte Client tun darf.",
   "4e3d361728cb9b37": "Nur lesen",
@@ -11072,5 +11071,7 @@
   "89667314a4227ddd": "Start Tailscale on this machine to set up HTTPS access.",
   "67375f963c1a48bf": ["Enable Tailscale HTTPS in Sharing & access on ", ["machine"], " so other machines can find it."],
   "3516b4b8a83ee3d1": "Only one machine is visible here. Connect another machine to compare sync status.",
-  "f60dfe6684417343": "View checkpoint on GitHub"
+  "f60dfe6684417343": "View checkpoint on GitHub",
+  "f05bb308954ba10c": ["This pairing code is incorrect, expired, or already used. Create a fresh link in Sharing & access on ", ["host"], " and paste it here."],
+  "cc8e5438f33e9921": "Send the full link to the person pairing with this machine. It works once and expires after 15 minutes."
 }

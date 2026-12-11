@@ -95,6 +95,7 @@ const PEER_LINK_RENEWAL_STEP = Duration.days(1);
 const RENEWABLE_ACCESS_TOKEN_TTL = Duration.hours(1);
 const RENEWABLE_SESSION_WINDOW = Duration.days(30);
 const PAIRING_LINK_SUBJECT = "one-time-token";
+const CLIENT_PAIRING_LINK_TTL = Duration.minutes(15);
 
 export interface McpClientSession {
   readonly sessionId: AuthSessionId;
@@ -1436,6 +1437,7 @@ export const make = Effect.gen(function* () {
           ? `${PEER_LINK_PAIRING_SUBJECT_PREFIX}${input.access}`
           : "one-time-token",
       ...(input?.label ? { label: input.label } : {}),
+      ...(input?.access === undefined ? { ttl: CLIENT_PAIRING_LINK_TTL } : {}),
       ...(input?.access && input.purpose !== "peer-link" ? { mcpApproval: input.access } : {}),
     }).pipe(
       Effect.map((issued) => ({

@@ -530,6 +530,7 @@ describe("connection onboarding", () => {
         reason: "authentication",
         traceId: "trace-pairing-test",
       });
+      expect(error.message).toContain("Create a fresh link in Sharing & access");
       const after = yield* SubscriptionRef.get(registry.entries);
       expect(after).toEqual(before);
       expect(after.get(PAIRED_ENVIRONMENT_ID)?.enabled).toBe(false);

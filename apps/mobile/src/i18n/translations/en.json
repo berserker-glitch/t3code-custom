@@ -5954,5 +5954,6 @@
   "d6fd3ffda9260ce0": ["Files at last checkpoint: ", ["count"]],
   "e985c51637ffa558": ["File changes to upload: ", ["count"]],
   "98d4be2cec1fa508": ["File changes to apply: ", ["count"]],
-  "9f7ebf881565d538": ["This address reaches a T3 Code server. To pair with t30, paste the full pairing link from Sharing & access in t30 on ", ["host"], "."]
+  "9f7ebf881565d538": ["This address reaches a T3 Code server. To pair with t30, paste the full pairing link from Sharing & access in t30 on ", ["host"], "."],
+  "f05bb308954ba10c": ["This pairing code is incorrect, expired, or already used. Create a fresh link in Sharing & access on ", ["host"], " and paste it here."]
 }

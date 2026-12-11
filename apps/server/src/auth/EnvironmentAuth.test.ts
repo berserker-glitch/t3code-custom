@@ -478,6 +478,38 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
       }).pipe(Effect.provide(layerEnvironmentAuth())),
     );
 
+    it.effect(
+      "allows a manual pairing after five minutes and still limits the code to one use",
+      () =>
+        Effect.gen(function* () {
+          const auth = yield* EnvironmentAuth.EnvironmentAuth;
+          const usable = yield* auth.issuePairingCredential();
+          const expires = yield* auth.issuePairingCredential();
+          const peerLink = yield* auth.issuePairingCredential({
+            access: "read-only",
+            purpose: "peer-link",
+          });
+          yield* TestClock.adjust("7 minutes");
+
+          const exchange = (credential: string) =>
+            auth.exchangeBootstrapCredentialForAccessToken(credential, undefined, requestMetadata);
+          yield* exchange(usable.credential);
+          expect((yield* Effect.flip(exchange(usable.credential)))._tag).toBe(
+            "ServerAuthInvalidCredentialError",
+          );
+          expect(
+            (yield* Effect.flip(
+              auth.consumeMcpApprovalCode(peerLink.credential, "read-only", true),
+            ))._tag,
+          ).toBe("ServerAuthMcpApprovalCodeError");
+
+          yield* TestClock.adjust("8 minutes");
+          expect((yield* Effect.flip(exchange(expires.credential)))._tag).toBe(
+            "ServerAuthInvalidCredentialError",
+          );
+        }).pipe(Effect.provide(layerEnvironmentAuth())),
+    );
+
     it.effect.each([
       { label: "omits scope", requestedScopes: undefined },
       {

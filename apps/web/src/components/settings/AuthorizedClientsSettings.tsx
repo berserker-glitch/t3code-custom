@@ -710,8 +710,8 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
             </DialogTitle>
             <DialogDescription>
               <T>
-                Generate a one-time link that another device can use to pair with this backend as an
-                authorized client.
+                Send the full link to the person pairing with this machine. It works once and
+                expires after 15 minutes.
               </T>
             </DialogDescription>
           </DialogHeader>
