@@ -18,7 +18,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-26
+            runner: macos-15
             rust-target: aarch64-apple-darwin
           - arch: x64
             runner: macos-26-intel
@@ -39,7 +39,18 @@ jobs:
       - name: Set up dependencies
         uses: ./.github/actions/setup-ci-deps
         with:
-          install-args: --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/scripts...
+          install: "false"
+
+      - name: Install dependencies
+        timeout-minutes: 12
+        run: vp install --frozen-lockfile --reporter=append-only --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/scripts...
+
+      - name: Select Xcode SDK
+        shell: bash
+        run: |
+          if [[ "${{ matrix.runner }}" == macos-15 ]]; then
+            echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
+          fi
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
