@@ -11,17 +11,15 @@ permissions:
 jobs:
   package:
     name: Package macOS ${{ matrix.arch }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-26-intel
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: arm64
-            runner: macos-15
             rust-target: aarch64-apple-darwin
           - arch: x64
-            runner: macos-26-intel
             rust-target: x86_64-apple-darwin
     env:
       T30_BUILD_VERSION: "0.1.21"
@@ -44,13 +42,6 @@ jobs:
       - name: Install dependencies
         timeout-minutes: 12
         run: vp install --frozen-lockfile --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=t3... --filter=@t3tools/scripts...
-
-      - name: Select Xcode SDK
-        shell: bash
-        run: |
-          if [[ "${{ matrix.runner }}" == macos-15 ]]; then
-            echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
-          fi
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
@@ -84,6 +75,8 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = io.t30.desktop
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = "$T30_BUILD_VERSION"
           test "$(lipo -archs "$app/MacOS/t30")" = "$expected_arch"
+          lipo -verify_arch "$expected_arch" "$app/Resources/apple-speech/t3-apple-speech"
+          lipo -verify_arch "$expected_arch" "$app/Resources/resource-monitor/t3-resource-monitor"
           codesign --verify "$app/MacOS/t30"
           shasum -a 256 "$dmg" > "$dmg.sha256"
 
