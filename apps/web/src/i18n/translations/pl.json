@@ -11070,5 +11070,7 @@
   "26b015290ab32200": "You can read this thread, but you do not have permission to send messages.",
   "9f7ebf881565d538": ["This address reaches a T3 Code server. To pair with t30, paste the full pairing link from Sharing & access in t30 on ", ["host"], "."],
   "89667314a4227ddd": "Start Tailscale on this machine to set up HTTPS access.",
-  "67375f963c1a48bf": ["Enable Tailscale HTTPS in Sharing & access on ", ["machine"], " so other machines can find it."]
+  "67375f963c1a48bf": ["Enable Tailscale HTTPS in Sharing & access on ", ["machine"], " so other machines can find it."],
+  "3516b4b8a83ee3d1": "Only one machine is visible here. Connect another machine to compare sync status.",
+  "f60dfe6684417343": "View checkpoint on GitHub"
 }

@@ -93,6 +93,7 @@ function WorkspaceStatusView({
   });
   const first = rows[0];
   const allMatch =
+    rows.length > 1 &&
     peerOnly.size === 0 &&
     linkedNames.every((result) => result._tag === "Success" && !result.waiting) &&
     first?.current &&
@@ -100,7 +101,7 @@ function WorkspaceStatusView({
     rows.every(
       (row) =>
         row.current &&
-        row.config?.repository === first.config?.repository &&
+        row.config?.repository.toLowerCase() === first.config?.repository.toLowerCase() &&
         row.status?.revision === first.status?.revision,
     );
   const differentRevisions =
@@ -119,6 +120,11 @@ function WorkspaceStatusView({
           <T>Workspace sync status</T>
         )}
       </div>
+      {rows.length === 1 && peerOnly.size === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          <T>Only one machine is visible here. Connect another machine to compare sync status.</T>
+        </p>
+      ) : null}
       <ul className="divide-y divide-border/60">
         {rows.map(({ env, status, config, label, error, variant }) => (
           <li key={env.environmentId} className="grid gap-1 py-2">
@@ -133,11 +139,27 @@ function WorkspaceStatusView({
                 {config.repository} · {config.directory}
               </p>
             ) : null}
-            {status?.revision && status.lastSyncedAt ? (
+            {status?.repository === config?.repository &&
+            status?.directory === config?.directory &&
+            status?.revision &&
+            status.lastSyncedAt ? (
               <p className="text-xs text-muted-foreground">
                 {gt`Last synced ${{ time: formatter.format(new Date(status.lastSyncedAt)) }}`}
                 {" · "}
                 <code>{status.revision.slice(0, 8)}</code>
+                {config ? (
+                  <>
+                    {" · "}
+                    <a
+                      href={`https://github.com/${config.repository}/tree/${status.revision}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline underline-offset-2"
+                    >
+                      <T>View checkpoint on GitHub</T>
+                    </a>
+                  </>
+                ) : null}
               </p>
             ) : null}
             {error ? <p className="text-xs text-destructive">{error}</p> : null}

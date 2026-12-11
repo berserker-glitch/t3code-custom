@@ -225,7 +225,7 @@ describe("DesktopServerExposure", () => {
           endpointUrl: "http://192.168.1.20:4173",
           advertisedHost: "192.168.1.20",
           tailscaleServeEnabled: false,
-          tailscaleServePort: 443,
+          tailscaleServePort: 8443,
         });
 
         const backendConfig = yield* serverExposure.backendConfig;
@@ -319,6 +319,23 @@ describe("DesktopServerExposure", () => {
     ),
   );
 
+  it.effect("moves an enabled Tailscale route to 8443 when another app owns 443", () =>
+    withHarness(
+      tailnetNetworkInterfaces,
+      Effect.gen(function* () {
+        const serverExposure = yield* DesktopServerExposure.DesktopServerExposure;
+        const settings = yield* DesktopAppSettings.DesktopAppSettings;
+        yield* settings.setTailscaleServe({ enabled: true, port: Option.some(443) });
+
+        const state = yield* serverExposure.configureFromSettings({ port: 4173 });
+        assert.equal(state.tailscaleServePort, 8443);
+        assert.equal((yield* settings.load).tailscaleServePort, 8443);
+      }),
+      {},
+      layerMockSpawner('{"TCP":{"443":{"TCPForward":"127.0.0.1:3773"}}}'),
+    ),
+  );
+
   it.effect("keeps Tailscale-only hosts network-accessible", () =>
     withHarness(
       tailnetNetworkInterfaces,
@@ -386,7 +403,7 @@ describe("DesktopServerExposure", () => {
                 "http://127.0.0.1:4173/",
                 "http://192.168.1.20:4173/",
                 `http://${address}:4173/`,
-                `https://${dnsName}/`,
+                `https://${dnsName}:8443/`,
               ],
             );
             assert.equal(statusReads, previousReads + 1);

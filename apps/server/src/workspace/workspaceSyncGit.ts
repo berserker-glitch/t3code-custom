@@ -202,6 +202,19 @@ async function exists(file: string) {
   );
 }
 
+async function isEmptyDirectory(directory: string) {
+  const entries = await NodeFSP.opendir(directory).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+    throw error;
+  });
+  if (entries === null) return false;
+  try {
+    return (await entries.read()) === null;
+  } finally {
+    await entries.close();
+  }
+}
+
 export async function resolveSyncRoot(directory: string, baseDir: string) {
   if (!NodePath.isAbsolute(directory) || isNetworkPath(directory))
     throw new Error("Choose an absolute local folder.");
@@ -404,6 +417,39 @@ export async function syncWorkspace(
     );
     const prefix = relative ? relative + "/" : relative;
     const candidates = new Set(paths.filter((p) => p.endsWith("/")).map((p) => p.slice(0, -1)));
+    if (relative === "") {
+      // Git's untracked file list omits empty folders. Give empty workspace projects a snapshot.
+      const emptyFolders: string[] = [];
+      for (const entry of await NodeFSP.readdir(cwd, { withFileTypes: true })) {
+        if (
+          entry.isDirectory() &&
+          entry.name !== SYNCED_WORKSPACE_SCRATCH_DIRECTORY &&
+          safeRelative(entry.name) &&
+          (await isEmptyDirectory(NodePath.join(cwd, entry.name)))
+        ) {
+          emptyFolders.push(entry.name);
+        }
+      }
+      if (emptyFolders.length > 0) {
+        const ignored = new Set(
+          lines0(
+            await git(
+              cwd,
+              ["--git-dir=" + db, "--work-tree=.", "check-ignore", "--no-index", "-z", "--stdin"],
+              {
+                signal,
+                allow: [1],
+                env: { GIT_INDEX_FILE: indexFor(relative) },
+                input: emptyFolders.map((folder) => "./" + folder + "/\0").join(""),
+              },
+            ),
+          ),
+        );
+        for (const folder of emptyFolders) {
+          if (!ignored.has("./" + folder + "/")) candidates.add(folder);
+        }
+      }
+    }
     for (const entry of new Set([...registered, ...baseline.keys(), ...remoteSnapshot.keys()])) {
       if (
         entry !== relative &&

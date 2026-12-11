@@ -184,7 +184,9 @@ describe("resolveBoundEndpoints", () => {
 });
 
 const TAILSCALE_STATUS_JSON = JSON.stringify({
+  BackendState: "Running",
   Self: { DNSName: "bb-1.tail1234.ts.net.", TailscaleIPs: ["100.64.1.2"] },
+  Peer: { peer: { DNSName: "bb-2.tail1234.ts.net.", Online: true } },
 });
 
 const layerTailscaleUp = Layer.succeed(
@@ -209,18 +211,18 @@ const layerTailscaleUp = Layer.succeed(
   ),
 );
 
-const T3_DESCRIPTOR_BODY = JSON.stringify({
+const T3_DESCRIPTOR = {
   environmentId: "serve-test",
   label: "Serve test",
   platform: { os: "darwin", arch: "arm64" },
   serverVersion: "0.0.0-test",
   capabilities: { repositoryIdentity: true },
-});
+};
 
 const serveProbeResponse = (request: HttpClientRequest.HttpClientRequest, status: number) =>
   HttpClientResponse.fromWeb(
     request,
-    new Response(status === 200 ? T3_DESCRIPTOR_BODY : null, { status }),
+    new Response(status === 200 ? JSON.stringify(T3_DESCRIPTOR) : null, { status }),
   );
 
 const layerServeConfig = (host = "127.0.0.1") =>
@@ -245,6 +247,41 @@ const layerServeConfig = (host = "127.0.0.1") =>
   );
 
 describe("DirectEndpoints Tailscale Serve", () => {
+  effectIt.effect("discovers t30 on 8443 when T3 Code answers on 443", () =>
+    Effect.gen(function* () {
+      const service = yield* DirectEndpoints.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            layerServeConfig(),
+            NodeFileSystem.layer,
+            layerTailscaleUp,
+            Layer.succeed(
+              HttpClient.HttpClient,
+              HttpClient.make((request) => {
+                const url = new URL(request.url);
+                const peer = url.hostname === "bb-2.tail1234.ts.net";
+                return Effect.succeed(
+                  HttpClientResponse.fromWeb(
+                    request,
+                    Response.json({
+                      ...T3_DESCRIPTOR,
+                      environmentId: peer ? "remote-install" : "serve-test",
+                      capabilities: { tailscaleMesh: !peer || url.port === "8443" },
+                    }),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+      );
+      expect(yield* service.discoverTailnet()).toMatchObject([
+        { environmentId: "serve-test", httpBaseUrl: "https://bb-1.tail1234.ts.net/" },
+        { environmentId: "remote-install", httpBaseUrl: "https://bb-2.tail1234.ts.net:8443/" },
+      ]);
+    }),
+  );
+
   effectIt.effect(
     "returns bound endpoints during validation and reuses only a completed Serve result",
     () =>
