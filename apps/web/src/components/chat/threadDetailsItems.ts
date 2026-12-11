@@ -6,6 +6,7 @@ import { msg } from "gt-react";
 export const THREAD_DETAILS_ITEMS = [
   { id: "environment", label: msg("Environment and worktree"), defaultVisible: true },
   { id: "workspaceSync", label: msg("Workspace sync"), defaultVisible: true },
+  { id: "messages", label: msg("Messages"), defaultVisible: true },
   { id: "openIn", label: msg("Open in editor"), defaultVisible: true },
   { id: "scripts", label: msg("Project scripts"), defaultVisible: true },
   { id: "branch", label: msg("Branch and pull request"), defaultVisible: true },
@@ -83,6 +84,7 @@ export function isDefaultThreadDetailsVisibility(visibility: ThreadDetailsVisibi
 export const THREAD_DETAILS_BLOCKS = [
   { id: "environment", group: "workspace", label: msg("Environment and worktree") },
   { id: "workspaceSync", group: null, label: msg("Workspace sync") },
+  { id: "messages", group: null, label: msg("Messages") },
   { id: "openIn", group: "workspace", label: msg("Open in editor") },
   { id: "scripts", group: "workspace", label: msg("Project scripts") },
   { id: "branch", group: "versionControl", label: msg("Branch and pull request") },

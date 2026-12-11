@@ -32,6 +32,7 @@ const RIGHT_PANEL_KINDS = [
   "pull-requests",
   "issue",
   "thread",
+  "messages",
   "linked-thread",
   "workflow-run",
 ] as const;
@@ -93,6 +94,7 @@ export type RightPanelSurface =
       detailTab?: PullRequestDetailTab;
     }
   | { id: "pull-requests"; kind: "pull-requests" }
+  | { id: "messages"; kind: "messages" }
   /**
    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
    * the reference lives in the id so several issues can stay open as peer tabs.
@@ -350,6 +352,8 @@ const singletonSurface = (
       return { id: "files", kind };
     case "pull-requests":
       return { id: "pull-requests", kind };
+    case "messages":
+      return { id: "messages", kind };
     case "device":
       return { id: "device", kind };
   }

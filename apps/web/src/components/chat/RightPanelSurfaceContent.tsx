@@ -14,6 +14,7 @@ import type {
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense } from "react";
 import { LinkedThreadPane } from "./LinkedThreadPane";
+import { ThreadDiscussionPanel } from "./ThreadDiscussionPanel";
 import SideThreadPane from "./SideThreadPane";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
@@ -275,6 +276,8 @@ export function RightPanelSurfaceContent(props: {
           visible={visible && props.activeSurfaceId === surface.id}
         />
       );
+    case "messages":
+      return <ThreadDiscussionPanel threadRef={threadRef} />;
     case "device":
       return (
         <Suspense fallback={null}>

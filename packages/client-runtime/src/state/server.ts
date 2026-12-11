@@ -19,6 +19,8 @@ import {
   type ServerLifecycleWelcomePayload,
   type ServerLifecycleStreamReadyEvent,
   type ServerProviderWorkspaceSnapshot,
+  type ThreadDiscussionMessage,
+  type ThreadDiscussionStreamEvent,
   ServerSelfUpdateError,
   type ServerSelfUpdateOutcome,
   applyWorkflowRunsUpdate,
@@ -1890,6 +1892,23 @@ export function createServerEnvironmentAtoms<R, E>(
         ),
       ),
   });
+  const threadDiscussionLive = createEnvironmentSubscriptionAtomFamily(runtime, {
+    label: "environment-data:server:thread-discussion:live",
+    subscribe: (input: EnvironmentRpcInput<typeof WS_METHODS.threadDiscussionSubscribe>) =>
+      subscribe(WS_METHODS.threadDiscussionSubscribe, input).pipe(
+        Stream.mapAccum(
+          (): ReadonlyArray<ThreadDiscussionMessage> => [],
+          (previous, event: ThreadDiscussionStreamEvent) => {
+            if (event._tag === "snapshot") return [event.messages, [event.messages]] as const;
+            if (event.message.sequence <= (previous.at(-1)?.sequence ?? 0)) {
+              return [previous, [previous]] as const;
+            }
+            const next = [...previous, event.message];
+            return [next, [next]] as const;
+          },
+        ),
+      ),
+  });
   const liveWorkflowSnapshot = (environmentId: EnvironmentId) => {
     const live = workflowsLive({ environmentId, input: {} });
     return (get: Atom.AtomContext) => Option.getOrUndefined(AsyncResult.value(get(live)));
@@ -2159,6 +2178,11 @@ export function createServerEnvironmentAtoms<R, E>(
     }),
     workflowsLive,
     workflowsLiveAcross,
+    threadDiscussionLive,
+    sendThreadDiscussionMessage: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:thread-discussion:send",
+      tag: WS_METHODS.threadDiscussionSend,
+    }),
     workflowRun: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:workflows:run",
       tag: WS_METHODS.workflowsGet,

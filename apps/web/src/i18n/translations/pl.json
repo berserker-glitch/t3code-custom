@@ -11059,5 +11059,14 @@
   "978400b8a949a98e": "Different checkpoint",
   "9478151e881c5475": "Counts are for the project folder. This thread uses a separate checkout.",
   "4133e703100ca32f": "Add this folder as a project on this T30 machine to commit and push with its GitHub credentials.",
-  "c8d10c8c475f2508": ["Commit and push run on", " ", {"i": 1, "v": "v"}, " using that machine's GitHub credentials."]
+  "c8d10c8c475f2508": ["Commit and push run on", " ", {"i": 1, "v": "v"}, " using that machine's GitHub credentials."],
+  "84173d68900b5a55": "Messages",
+  "f01b01e00da2f12b": "Messages",
+  "9fe19e7b917f7f46": "Message could not be sent.",
+  "0db9cdb7801a3c93": "Thread messages",
+  "a8a483bb21f3164d": "Write a message",
+  "91f01a8db16521ae": "Write a message or leave a note…",
+  "004095541b5666fe": "Loading thread messages…",
+  "d31ef509d2b60ae0": "No messages yet. Leave a note for anyone opening this thread.",
+  "26b015290ab32200": "You can read this thread, but you do not have permission to send messages."
 }

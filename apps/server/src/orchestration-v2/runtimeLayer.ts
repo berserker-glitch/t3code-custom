@@ -58,6 +58,7 @@ import * as ResourceCleanupService from "./ResourceCleanupService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
+import * as ThreadDiscussionService from "./ThreadDiscussionService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as WorkflowRuntime from "../workflows/WorkflowRuntime.ts";
@@ -453,6 +454,7 @@ export const layer = Layer.mergeAll(
 export const layerSyncedWorkspace = SyncedWorkspace.layer.pipe(Layer.provide(layerProjectService));
 
 export const layerProduction = Layer.mergeAll(
+  ThreadDiscussionService.layer,
   layerSyncedWorkspace,
   WorktreeBranchSync.layer.pipe(
     Layer.provide(Layer.merge(layerThreadManagementProvided, ProjectionStore.layer)),

@@ -33,6 +33,7 @@ describe("thread details items", () => {
       "machineLoad",
       "environment",
       "workspaceSync",
+      "messages",
       "openIn",
       "scripts",
       "branch",
@@ -56,8 +57,8 @@ describe("thread details items", () => {
     ).toEqual([]);
     expect(moveThreadDetailsBlock(order, "environment", "openIn").slice(0, 3)).toEqual([
       "workspaceSync",
+      "messages",
       "openIn",
-      "environment",
     ]);
   });
 });

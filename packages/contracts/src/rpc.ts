@@ -517,6 +517,13 @@ import {
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
+import {
+  ThreadDiscussionMessage,
+  ThreadDiscussionNotFoundError,
+  ThreadDiscussionSendInput,
+  ThreadDiscussionStreamEvent,
+  ThreadDiscussionSubscribeInput,
+} from "./threadDiscussion.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -687,6 +694,8 @@ export const WS_METHODS = {
   serverRefreshUsageRates: "server.refreshUsageRates",
 
   workflowsSubscribe: "workflows.subscribe",
+  threadDiscussionSubscribe: "threadDiscussion.subscribe",
+  threadDiscussionSend: "threadDiscussion.send",
   workflowsCounts: "workflows.counts",
   workflowsGet: "workflows.get",
   workflowsAbout: "workflows.about",
@@ -2576,6 +2585,19 @@ const WsWorkflowsSubscribeRpc = Rpc.make(WS_METHODS.workflowsSubscribe, {
   stream: true,
 });
 
+const WsThreadDiscussionSubscribeRpc = Rpc.make(WS_METHODS.threadDiscussionSubscribe, {
+  payload: ThreadDiscussionSubscribeInput,
+  success: ThreadDiscussionStreamEvent,
+  error: Schema.Union([ThreadDiscussionNotFoundError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsThreadDiscussionSendRpc = Rpc.make(WS_METHODS.threadDiscussionSend, {
+  payload: ThreadDiscussionSendInput,
+  success: ThreadDiscussionMessage,
+  error: Schema.Union([ThreadDiscussionNotFoundError, EnvironmentAuthorizationError]),
+});
+
 const WsWorkflowsCountsRpc = Rpc.make(WS_METHODS.workflowsCounts, {
   payload: WorkflowRunsSubscribeInput,
   success: WorkflowCounts,
@@ -2999,4 +3021,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeThreadRpc,
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
+  WsThreadDiscussionSubscribeRpc,
+  WsThreadDiscussionSendRpc,
 ).middleware(RpcScopeAuthorization);

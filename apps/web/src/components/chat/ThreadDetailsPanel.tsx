@@ -39,6 +39,7 @@ import {
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import { ThreadDetailsWorkspaceSync } from "./ThreadDetailsWorkspaceSync";
 import { ThreadDetailsExecutionWorkspace } from "./ThreadDetailsExecutionWorkspace";
+import { useRightPanelStore } from "../../rightPanelStore";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
 import {
@@ -57,8 +58,12 @@ import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentQuery } from "../../state/query";
 import { ThreadDetailsThreadPrRows } from "./ThreadDetailsPrRows";
 import { cn } from "../../lib/utils";
-import { SlidersHorizontalIcon } from "lucide-react";
-import { THREAD_DETAILS_PANEL_LABEL_CLASS } from "./threadDetailsPanelStyles";
+import { MessagesSquare, SlidersHorizontalIcon } from "lucide-react";
+import { ThreadDetailsControl } from "./ThreadDetailsControl";
+import {
+  THREAD_DETAILS_PANEL_ICON_CLASS,
+  THREAD_DETAILS_PANEL_LABEL_CLASS,
+} from "./threadDetailsPanelStyles";
 import { Menu, MenuPopup } from "../ui/menu";
 
 interface ThreadDetailsPanelProps extends Pick<
@@ -295,6 +300,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
         // Section flags follow the rows that will render, so no empty section steals the divider rule.
         const show = {
           environment: density === "full" && visible.environment,
+          messages: visible.messages,
           openIn: density !== "essential" && visible.openIn && props.showOpenInPicker,
           scripts: visible.scripts && props.activeProjectScripts !== undefined,
           branch: showThreadBranchControls && visible.branch,
@@ -315,6 +321,21 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           repositories: offersGit && density !== "essential" && visible.gitActions,
         };
         const blocks: Record<ThreadDetailsBlockId, ReactNode> = {
+          messages:
+            props.isServerThread && !props.draftId && show.messages ? (
+              <ThreadDetailsControl
+                size="xs"
+                variant="ghost"
+                part="row"
+                panel
+                onClick={() => useRightPanelStore.getState().open(activeThreadRef, "messages")}
+              >
+                <MessagesSquare className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
+                <span className="ml-0.5">
+                  <T>Messages</T>
+                </span>
+              </ThreadDetailsControl>
+            ) : null,
           environment: show.environment ? (
             <>
               <BranchToolbar
