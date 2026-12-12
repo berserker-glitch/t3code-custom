@@ -53,6 +53,7 @@ import {
 import { useQueuedRunEdit } from "./chat/useQueuedRunEdit";
 import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "./ChatView.logic";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
+import { useScratchProject } from "../hooks/useScratchProject";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
@@ -75,6 +76,8 @@ import { useWorktreeSetup } from "./chat/useWorktreeSetup";
 import { useChatShortcuts } from "./chat/useChatShortcuts";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { canMoveThreadWorkspaceAtom } from "../state/threadWorkspace";
+import { projectEnvironment } from "../state/projects";
+import { threadHandoffEnvironment } from "../state/threadHandoff";
 import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
 import * as Schema from "effect/Schema";
@@ -91,6 +94,7 @@ import {
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
+  type ProjectId,
   type PreviewAnnotationPayload,
   ProviderInstanceId,
   type ServerProvider,
@@ -242,7 +246,7 @@ import { DEFAULT_RESOLVED_KEYBINDINGS, isMacPlatform } from "@t3tools/shared/key
 import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "../keybindings";
 import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
-import { toastManager } from "./ui/toast";
+import { stackedThreadToast, toastManager } from "./ui/toast";
 import { projectScriptIdFromCommand } from "~/projectScripts";
 import { newMessageId } from "~/lib/utils";
 import {
@@ -435,7 +439,10 @@ import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
 import type { RightPanelTabsHandle } from "./RightPanelTabs";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
-import { syncedWorkspaceModelSources } from "./chat/syncedWorkspaceModels";
+import {
+  syncedWorkspaceEnvironmentTargets,
+  syncedWorkspaceModelSources,
+} from "./chat/syncedWorkspaceModels";
 import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/ThreadActivityBanners";
 import { ThreadNow, ThreadSyncStatus } from "./chat/ThreadNow";
 import { threadRuntimeIsActive, type ThreadStructure } from "@t3tools/client-runtime/state/shell";
@@ -1454,24 +1461,44 @@ export default function ChatView(props: ChatViewProps) {
       activeProject,
       environmentById.get(activeProject.environmentId)?.serverConfig?.scratchWorkspaceRoot ?? null,
     );
-  const logicalProjectEnvironments = useLogicalProjectEnvironments(
+  const projectEnvironmentOptions = useLogicalProjectEnvironments(
     activeProject,
     activeProjectIsScratch && draftId !== null,
-    draftId !== null && !draftThread?.promotedTo,
+    activeThread !== undefined || (draftId !== null && !draftThread?.promotedTo),
   );
-  const isSyncedWorkspaceDraft = logicalProjectEnvironments.some(
+  const logicalProjectEnvironments =
+    activeProject === null
+      ? activeThread === undefined
+        ? syncedWorkspaceEnvironmentTargets(
+            [...environmentById.values()],
+            environmentId,
+            primaryEnvironment?.environmentId ?? null,
+          )
+        : []
+      : projectEnvironmentOptions;
+  const isSyncedWorkspaceProject = logicalProjectEnvironments.some(
     (option) => option.syncedPath !== undefined,
   );
+  const isNoProjectDraft = activeProjectIsScratch && draftId !== null;
   const hasMultipleEnvironments = logicalProjectEnvironments.length > 1;
   const canAutoBalanceEnvironments =
-    hasMultipleEnvironments && !activeProjectIsScratch && !isSyncedWorkspaceDraft;
+    hasMultipleEnvironments &&
+    activeProject !== null &&
+    !activeProjectIsScratch &&
+    !isSyncedWorkspaceProject;
   const activeEnvironmentOption =
     logicalProjectEnvironments.find(
       (environment) => environment.environmentId === activeThread?.environmentId,
     ) ?? null;
   const showComposerEnvironmentIndicator = shouldShowEnvironmentIndicator({
     activeEnvironment: activeEnvironmentOption,
-    canPickEnvironment: hasMultipleEnvironments,
+    canPickEnvironment:
+      activeProject !== null &&
+      hasMultipleEnvironments &&
+      !(
+        isNoProjectDraft &&
+        environmentById.get(environmentId)?.serverConfig?.settings.syncedWorkspace
+      ),
   });
 
   const pullRequestLinking = usePullRequestLinking(environmentId);
@@ -1550,7 +1577,7 @@ export default function ChatView(props: ChatViewProps) {
   const canChangeEnvironment =
     hasMultipleEnvironments &&
     !envLocked &&
-    !isSyncedWorkspaceDraft &&
+    !isSyncedWorkspaceProject &&
     draftId !== null &&
     !draftThread?.promotedTo;
 
@@ -2156,22 +2183,154 @@ export default function ChatView(props: ChatViewProps) {
     composerHasAttachments,
     activeProjectKey,
     activeProjectIsScratch,
+    isGitRepo,
     projectGroupingSettings,
     sendInFlightRef,
   });
 
+  const syncedWorkspaceTargets =
+    isNoProjectDraft && !isSyncedWorkspaceProject
+      ? syncedWorkspaceEnvironmentTargets(
+          [...environmentById.values()].filter((environment) =>
+            logicalProjectEnvironments.some(
+              (option) => option.environmentId === environment.environmentId,
+            ),
+          ),
+          environmentId,
+          primaryEnvironment?.environmentId ?? null,
+        )
+      : logicalProjectEnvironments;
+  const hasSyncedWorkspaceModelPicker =
+    isSyncedWorkspaceProject ||
+    ((activeProject === null || isNoProjectDraft) &&
+      syncedWorkspaceTargets.some((target) => target.environmentId !== environmentId));
+  const startThreadHandoff = useAtomCommand(threadHandoffEnvironment.start, {
+    reportFailure: false,
+  });
+  const { openScratchProject } = useScratchProject();
+  const executionTarget = activeThreadShell?.executionTarget ?? draftThread?.executionTarget;
+  const requiresExecutionTools =
+    !activeProjectIsScratch && (executionTarget !== undefined || (!isServerThread && isGitRepo));
+  const onSyncedWorkspaceModelSelect = useStableCallback(
+    async (
+      targetEnvironmentId: EnvironmentId,
+      targetProjectId: ProjectId | null,
+      selection: ModelSelection,
+    ) => {
+      // Older servers silently drop the workspace or the requested provider on a move.
+      const requiredHosts = new Set<EnvironmentId>();
+      if (isServerThread) requiredHosts.add(environmentId);
+      if (isServerThread || requiresExecutionTools) requiredHosts.add(targetEnvironmentId);
+      if (requiresExecutionTools)
+        requiredHosts.add(executionTarget?.environmentId ?? environmentId);
+      for (const host of requiredHosts) {
+        const machine = environmentById.get(host);
+        if (machine?.serverConfig?.environment.capabilities.syncedWorkspaceExecution !== true) {
+          toastManager.add(
+            stackedThreadToast({
+              type: "warning",
+              title: `${machine?.label ?? host} · ${gt`Update needed`}`,
+              description: gt`Update the desktop app on that machine to update this server.`,
+            }),
+          );
+          return;
+        }
+      }
+      if (!activeThread || !isServerThread) {
+        onEnvironmentChangeStable(targetEnvironmentId, selection);
+        return;
+      }
+      let destinationProjectId = targetProjectId;
+      if (
+        activeProject !== null &&
+        (activeProjectIsScratch || !executionTarget || destinationProjectId === null)
+      ) {
+        const target = syncedWorkspaceTargets.find(
+          (option) => option.environmentId === targetEnvironmentId,
+        );
+        if (target?.syncedPath !== undefined) {
+          try {
+            const destination = await projectEnvironment.prepareSyncedWorkspaceProject(
+              appAtomRegistry,
+              activeThread.environmentId,
+              targetEnvironmentId,
+              activeProjectIsScratch ? null : target.syncedPath,
+            );
+            if (activeProjectIsScratch) {
+              const scratch = await openScratchProject(targetEnvironmentId);
+              if (!scratch) return;
+              destinationProjectId = scratch.id;
+            } else {
+              destinationProjectId = destination?.id ?? null;
+            }
+          } catch (error) {
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: gt`Could not sync the project to ${{ machine: environmentById.get(targetEnvironmentId)?.label ?? targetEnvironmentId }}`,
+                ...(error instanceof Error ? { description: error.message } : {}),
+              }),
+            );
+            return;
+          }
+        }
+      }
+      if (destinationProjectId === null) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt`The project is not available on that machine`,
+          }),
+        );
+        return;
+      }
+      const result = await startThreadHandoff({
+        environmentId: activeThread.environmentId,
+        input: {
+          threadId: activeThread.id,
+          environmentId: targetEnvironmentId,
+          projectId: destinationProjectId,
+          modelSelection: selection,
+        },
+      });
+      if (result._tag === "Failure") {
+        if (isAtomCommandInterrupted(result)) return;
+        const error = squashAtomCommandFailure(result);
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: gt`Could not move the thread to ${{ machine: environmentById.get(targetEnvironmentId)?.label ?? targetEnvironmentId }}`,
+            ...(error instanceof Error ? { description: error.message } : {}),
+          }),
+        );
+        return;
+      }
+      if (result.value.state === "departed") {
+        useComposerDraftStore
+          .getState()
+          .moveComposerContent(
+            composerDraftTarget,
+            scopeThreadRef(result.value.environmentId, result.value.threadId),
+          );
+      }
+    },
+  );
   const syncedWorkspacePicker =
-    isSyncedWorkspaceDraft && !envLocked
+    hasSyncedWorkspaceModelPicker && (isServerThread || !envLocked)
       ? {
-          activeEnvironmentLabel: activeEnvironmentOption?.label ?? environmentId,
-          sources: syncedWorkspaceModelSources(
-            logicalProjectEnvironments,
+          activeEnvironmentLabel:
+            activeEnvironmentOption?.label ??
+            environmentById.get(activeThread?.environmentId ?? environmentId)?.label ??
             environmentId,
+          sources: syncedWorkspaceModelSources(
+            syncedWorkspaceTargets,
+            activeThread?.environmentId ?? environmentId,
             environmentById,
             providersByEnvironment,
             settings,
+            requiresExecutionTools,
           ),
-          onSelect: onEnvironmentChangeStable,
+          onSelect: onSyncedWorkspaceModelSelect,
         }
       : undefined;
   const { focusComposer: focusComposerStable, scheduleComposerFocus: scheduleComposerFocusStable } =
@@ -4474,9 +4633,7 @@ export default function ChatView(props: ChatViewProps) {
                   environmentId={detailsEnvironmentId}
                   threadId={detailsThreadId}
                   projectId={detailsProjectId}
-                  executionTarget={
-                    activeThreadShell?.executionTarget ?? draftThread?.executionTarget ?? null
-                  }
+                  executionTarget={executionTarget ?? null}
                   worktreePath={detailsWorktreePath}
                   isServerThread={isServerThread}
                   {...(draftId ? { draftId } : {})}

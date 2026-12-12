@@ -3,6 +3,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { linkBatchFailureLabel, linkWithMintedCode } from "@t3tools/client-runtime/link-batch";
 import {
   createRuntimeCommand,
+  executeAtomQuery,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -15,6 +16,7 @@ import {
   AuthAccessWriteScope,
   AuthSettingsWriteScope,
   type EnvironmentId,
+  type PeerLinkSummary,
   type TailnetEnvironment,
 } from "@t3tools/contracts";
 import { tailnetDnsSuffix, tailscaleHttpsOrigin } from "@t3tools/shared/hostClassification";
@@ -41,9 +43,64 @@ import { useSearchableSetting } from "./settingsSearch";
 
 const importPeer = createRuntimeCommand(connectionAtomRuntime, {
   label: "web:tailscale-mesh:import-trusted-peer",
-  execute: (input: { readonly source: EnvironmentId; readonly peer: EnvironmentId }) =>
-    importTailscaleMeshPeer(input.source, input.peer),
+  execute: (input: {
+    readonly source: EnvironmentId;
+    readonly peer: EnvironmentId;
+    readonly allowPreviouslyRemoved?: boolean;
+  }) => importTailscaleMeshPeer(input.source, input.peer, input.allowPreviouslyRemoved),
 });
+
+function meshMachines(
+  supported: ReadonlyArray<EnvironmentPresentation>,
+  linksBySource: ReadonlyMap<EnvironmentId, ReadonlyArray<PeerLinkSummary>>,
+  discovered: ReadonlyArray<TailnetEnvironment>,
+  scanHostId: EnvironmentId | undefined,
+) {
+  const machines = new Map(discovered.map((env) => [env.environmentId, env]));
+  for (const env of supported) {
+    if (machines.has(env.environmentId)) continue;
+    const addresses = [
+      ...(env.serverConfig?.directEndpoints?.map((endpoint) => endpoint.httpBaseUrl) ?? []),
+      ...connectionRoutes(env.entry).map((route) => routeHttpBaseUrl(route)),
+    ];
+    const httpBaseUrl = addresses.find((address) => address && tailscaleHttpsOrigin(address));
+    if (httpBaseUrl)
+      machines.set(env.environmentId, {
+        environmentId: env.environmentId,
+        label: env.label,
+        httpBaseUrl,
+      });
+  }
+  const anchor =
+    discovered[0] ?? (scanHostId && machines.get(scanHostId)) ?? machines.values().next().value;
+  let tailnet = anchor ? tailnetDnsSuffix(anchor.httpBaseUrl) : null;
+  const via = new Map<EnvironmentId, EnvironmentId>();
+  for (const [source, links] of linksBySource) {
+    const sourceMachine = machines.get(source);
+    if (
+      source !== scanHostId &&
+      (!sourceMachine || tailnetDnsSuffix(sourceMachine.httpBaseUrl) !== tailnet)
+    )
+      continue;
+    for (const peer of links) {
+      if (!hasFullTailscaleLink(peer)) continue;
+      const httpBaseUrl = peer.urls.find(
+        (url) =>
+          tailscaleHttpsOrigin(url) && (tailnet === null || tailnetDnsSuffix(url) === tailnet),
+      );
+      if (!httpBaseUrl) continue;
+      tailnet ??= tailnetDnsSuffix(httpBaseUrl);
+      if (!via.has(peer.environmentId) || peer.status === "reachable")
+        via.set(peer.environmentId, source);
+      if (!machines.has(peer.environmentId))
+        machines.set(peer.environmentId, { ...peer, httpBaseUrl });
+    }
+  }
+  const rows = [...machines.values()].filter(
+    (machine) => tailnet === null || tailnetDnsSuffix(machine.httpBaseUrl) === tailnet,
+  );
+  return { rows, via };
+}
 
 export function TailscaleMeshSettings({
   environments,
@@ -89,44 +146,7 @@ export function TailscaleMeshSettings({
   const link = useAtomCommand(peerLinkEnvironment.linkInBatch, quiet);
   const saveSettings = useAtomCommand(serverEnvironment.updateSettings, quiet);
   const catalog = new Map(environments.map((env) => [env.environmentId, env]));
-  const machines = new Map(discovered.map((env) => [env.environmentId, env]));
-  const via = new Map<EnvironmentId, EnvironmentId>();
-  for (const [source, links] of linksBySource) {
-    for (const peer of links) {
-      if (!hasFullTailscaleLink(peer)) continue;
-      const httpBaseUrl = peer.urls[0];
-      if (httpBaseUrl === undefined) continue;
-      via.set(peer.environmentId, source);
-      if (!machines.has(peer.environmentId))
-        machines.set(peer.environmentId, { ...peer, httpBaseUrl });
-    }
-  }
-  for (const env of supported) {
-    const addresses = [
-      ...connectionRoutes(env.entry).map((route) => routeHttpBaseUrl(route)),
-      ...(env.serverConfig?.directEndpoints?.map((endpoint) => endpoint.httpBaseUrl) ?? []),
-    ];
-    const httpBaseUrl = addresses.find(
-      (address) => address !== null && tailscaleHttpsOrigin(address),
-    );
-    if (httpBaseUrl)
-      machines.set(env.environmentId, {
-        environmentId: env.environmentId,
-        label: env.label,
-        httpBaseUrl,
-      });
-  }
-  const anchor =
-    (scanHost ? machines.get(scanHost.environmentId) : undefined) ??
-    discovered[0] ??
-    machines.values().next().value;
-  const tailnet = anchor === undefined ? null : tailnetDnsSuffix(anchor.httpBaseUrl);
-  const rows =
-    tailnet === null
-      ? []
-      : [...machines.values()].filter(
-          (machine) => tailnetDnsSuffix(machine.httpBaseUrl) === tailnet,
-        );
+  const { rows, via } = meshMachines(supported, linksBySource, discovered, scanHost?.environmentId);
   const ready = (environmentId: EnvironmentId) =>
     linksBySource.has(environmentId) && canConfigure.has(environmentId);
   const selected = rows.filter(
@@ -146,6 +166,8 @@ export function TailscaleMeshSettings({
     setReport([]);
     try {
       setReport([...new Set(await action())]);
+    } catch (error) {
+      setReport([thrownErrorMessage(error, m) ?? gt`An error occurred.`]);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -154,65 +176,91 @@ export function TailscaleMeshSettings({
 
   const scan = async () => {
     if (!scanHost) return [];
-    const found = await discover({ environmentId: scanHost.environmentId, input: {} });
-    if (found._tag === "Success") setDiscovered(found.value.environments);
-    const foundTailnet =
-      found._tag === "Success" && found.value.environments[0]
-        ? tailnetDnsSuffix(found.value.environments[0].httpBaseUrl)
-        : tailnet;
-    const errors: string[] = [];
-    if (foundTailnet !== null) {
-      for (const source of hosts) {
-        const sourceMachine = machines.get(source.environmentId);
-        if (
-          !canConfigure.has(source.environmentId) ||
-          (sourceMachine === undefined && source.environmentId !== scanHost.environmentId) ||
-          (sourceMachine !== undefined &&
-            tailnetDnsSuffix(sourceMachine.httpBaseUrl) !== foundTailnet)
-        )
-          continue;
-        const linkedPeers = (linksBySource.get(source.environmentId) ?? [])
-          .filter(hasFullTailscaleLink)
-          .filter((peer) => peer.urls.some((url) => tailnetDnsSuffix(url) === foundTailnet))
-          .map((peer) => peer.environmentId);
-        const current =
-          catalog.get(source.environmentId)?.serverConfig?.settings.tailscaleMeshPeers ?? [];
-        const next = [...new Set([...current, ...linkedPeers])];
-        if (next.length === current.length) continue;
-        const saved = await saveSettings({
-          environmentId: source.environmentId,
-          input: { patch: { tailscaleMeshPeers: next } },
-        });
-        if (saved._tag === "Failure")
-          errors.push(gt`Could not enable automatic imports on ${{ machine: source.label }}.`);
-      }
-    }
-    for (const machine of rows) {
-      const peer = machine.environmentId;
-      const source = via.get(peer);
-      if (source && !catalog.has(peer) && tailnetDnsSuffix(machine.httpBaseUrl) === foundTailnet)
-        await importTrusted({ source, peer });
-    }
+    const [found, refreshed] = await Promise.all([
+      discover({ environmentId: scanHost.environmentId, input: {} }),
+      Promise.all(
+        hosts.map(async ({ environmentId, label }) => ({
+          environmentId,
+          label,
+          result: await executeAtomQuery(
+            appAtomRegistry,
+            peerLinkEnvironment.list({ environmentId, input: {} }),
+            { ...quiet, refresh: true },
+          ),
+        })),
+      ),
+    ]);
     if (found._tag === "Failure") {
+      setDiscovered([]);
       return [
         thrownErrorMessage(squashAtomCommandFailure(found), m) ??
           gt`Could not find Tailscale machines.`,
-        ...errors,
       ];
     }
-    return [
-      ...(found.value.environments.length === 0
-        ? [gt`No t30 servers answered over Tailscale HTTPS.`]
-        : []),
-      ...(!found.value.environments.some(
-        (machine) => machine.environmentId === scanHost.environmentId,
-      )
-        ? [
-            gt`Enable Tailscale HTTPS in Sharing & access on ${{ machine: scanHost.label }} so other machines can find it.`,
-          ]
-        : []),
-      ...errors,
+    const answers = found.value.environments;
+    setDiscovered(answers);
+    const others = answers.filter((machine) => machine.environmentId !== scanHost.environmentId);
+    const messages: string[] = [
+      others.length === 0
+        ? gt`No other T30 machines found.`
+        : gt`Other T30 machines found · ${{ count: others.length }}`,
     ];
+    const unavailable = found.value.unavailable ?? [];
+    for (const { host, reason } of unavailable) {
+      const machine = host.split(".")[0] ?? host;
+      messages.push(
+        reason === "not_t30"
+          ? gt`Only T3 Code answered on ${{ machine }}.`
+          : gt`No T30 response from ${{ machine }}.`,
+      );
+    }
+    if (unavailable.length > 0 || others.length === 0) {
+      messages.push(
+        gt`On the other machine, open T30 and enable Tailscale HTTPS on port 8443 in Sharing & access. For a custom port, paste the full pairing link in Add environment.`,
+      );
+    }
+    if (!answers.some((machine) => machine.environmentId === scanHost.environmentId)) {
+      messages.push(
+        gt`Enable Tailscale HTTPS in Sharing & access on ${{ machine: scanHost.label }} so other machines can find it.`,
+      );
+    }
+    const latest = new Map<EnvironmentId, ReadonlyArray<PeerLinkSummary>>();
+    for (const { environmentId, label, result } of refreshed) {
+      if (result._tag === "Success") latest.set(environmentId, result.value.links);
+      else
+        messages.push(
+          `${label} · ${thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`Could not find Tailscale machines.`}`,
+        );
+    }
+    const current = meshMachines(supported, latest, answers, scanHost.environmentId);
+    for (const machine of current.rows) {
+      const peer = machine.environmentId;
+      const source = current.via.get(peer);
+      if (!source || catalog.has(peer)) continue;
+      const imported = await importTrusted({ source, peer });
+      if (imported._tag === "Failure") {
+        const error = squashAtomCommandFailure(imported);
+        messages.push(
+          `${machine.label} · ${thrownErrorMessage(error, m) ?? gt`Could not find Tailscale machines.`}`,
+        );
+      } else if (imported.value === "imported") {
+        messages.push(`${machine.label} · ${gt`Environment connected`}`);
+      }
+    }
+    return messages;
+  };
+
+  const importEnvironment = async (source: EnvironmentId, peer: EnvironmentId) => {
+    const imported = await importTrusted({
+      source,
+      peer,
+      allowPreviouslyRemoved: true,
+    });
+    if (imported._tag === "Failure") {
+      const error = squashAtomCommandFailure(imported);
+      return [thrownErrorMessage(error, m) ?? gt`Could not find Tailscale machines.`];
+    }
+    return [gt`Environment connected`];
   };
 
   const build = async () => {
@@ -361,31 +409,49 @@ export function TailscaleMeshSettings({
                       </span>
                     </span>
                   </label>
-                  {paired ? (
-                    <Badge size="sm" variant={selectable ? "success" : "outline"}>
-                      {selectable
-                        ? gt`Ready to link`
-                        : environment.connection.phase === "connected"
-                          ? gt`Checking access`
-                          : gt`Offline`}
-                    </Badge>
-                  ) : (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() =>
-                        onPair({
-                          environmentId: row.environmentId,
-                          label: row.label,
-                          host: row.httpBaseUrl,
-                          tailscaleMesh: true,
-                        })
-                      }
-                    >
-                      <T>Pair machine</T>
-                    </Button>
-                  )}
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                    {paired ? (
+                      <Badge size="sm" variant={selectable ? "success" : "outline"}>
+                        {selectable
+                          ? gt`Ready to link`
+                          : environment.connection.phase === "connected"
+                            ? gt`Checking access`
+                            : gt`Offline`}
+                      </Badge>
+                    ) : via.has(row.environmentId) ? (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          const source = via.get(row.environmentId);
+                          if (source) void run(() => importEnvironment(source, row.environmentId));
+                        }}
+                      >
+                        <T>Add environment</T>
+                      </Button>
+                    ) : null}
+                    {(!paired ||
+                      (environment.connection.phase !== "connected" &&
+                        row.environmentId !== scanHost?.environmentId)) &&
+                    discovered.some((answer) => answer.environmentId === row.environmentId) ? (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() =>
+                          onPair({
+                            environmentId: row.environmentId,
+                            label: row.label,
+                            host: row.httpBaseUrl,
+                            tailscaleMesh: true,
+                          })
+                        }
+                      >
+                        <T>Pair machine</T>
+                      </Button>
+                    ) : null}
+                  </div>
                 </li>
               );
             })}

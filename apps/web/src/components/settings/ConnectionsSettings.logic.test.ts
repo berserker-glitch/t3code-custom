@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   isServerNetworkAccessible,
+  parseRemotePairingFields,
   resolveCurrentOriginPairingUrl,
   selectQrEndpointOption,
   togglePairingScopeSelection,
@@ -31,6 +32,28 @@ describe("togglePairingScopeSelection", () => {
     },
   ] as const)("$label", ({ current, scope, checked, expected }) => {
     expect(togglePairingScopeSelection(current, scope, checked)).toEqual(expected);
+  });
+});
+
+describe("parseRemotePairingFields", () => {
+  it("uses the T30 port only for bare Tailscale names and keeps the port in a pairing link", () => {
+    const machine = "host.example.ts.net";
+    expect(parseRemotePairingFields({ host: machine, pairingCode: "code" }).host).toBe(
+      `https://${machine}:8443/`,
+    );
+    expect(parseRemotePairingFields({ host: `https://${machine}`, pairingCode: "code" }).host).toBe(
+      `https://${machine}`,
+    );
+    const link = `https://${machine}:9443/pair#token=fresh`;
+    for (const fields of [
+      { host: link, pairingCode: "" },
+      { host: machine, pairingCode: link },
+    ]) {
+      expect(parseRemotePairingFields(fields)).toEqual({
+        host: `https://${machine}:9443`,
+        pairingCode: "fresh",
+      });
+    }
   });
 });
 

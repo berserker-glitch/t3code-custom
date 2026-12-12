@@ -218,6 +218,7 @@ function setup() {
     composerHasAttachments: false,
     activeProjectKey: "project",
     activeProjectIsScratch: false,
+    isGitRepo: true,
     projectGroupingSettings: DEFAULT_UNIFIED_SETTINGS,
     sendInFlightRef: { current: false },
   };

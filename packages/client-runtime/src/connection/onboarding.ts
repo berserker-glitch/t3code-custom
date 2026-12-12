@@ -55,6 +55,7 @@ export interface PairingConnectionInput {
   readonly pairingCode?: string;
   readonly expectedEnvironmentId?: EnvironmentId;
   readonly tailscaleMesh?: true;
+  readonly automaticImport?: true;
 }
 
 export interface SshConnectionInput {
@@ -244,14 +245,11 @@ const registerPairingConnection = Effect.fn(
   const registration = yield* preparePairingRegistration(input);
   const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
   const knownAddressOnly = input.expectedEnvironmentId === undefined;
-  if (
-    !(yield* registry.register(registration, {
-      knownAddressOnly,
-      onlyNew: input.tailscaleMesh === true,
-    }))
-  ) {
-    return registration.target.environmentId;
-  }
+  const registered = yield* registry.register(registration, {
+    knownAddressOnly,
+    onlyNew: input.automaticImport === true,
+  });
+  if (!registered) return registration.target.environmentId;
   yield* registry.setCompatibility(registration.target.environmentId, null);
   yield* registry
     .setEnabled(registration.target.environmentId, true)

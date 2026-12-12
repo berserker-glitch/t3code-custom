@@ -6,15 +6,23 @@ Use **Settings → Environments → Synced workspace** on web or desktop to shar
 2. Connect the machines to the app. Enter the same GitHub `owner/repository` for each one. Choose an existing local directory on each machine, such as `D:\Work` on Windows and `/Users/you/Work` on Mac.
 3. Click **Save workspace** for each machine. Start with an empty folder on a new machine if another machine already holds the files.
 
-Projects under the chosen directory show up on other machines after sync, including empty project folders created directly inside it. In a fresh chat for a synced project, including **No project**, the model chooser lists providers from connected machines. The selected provider runs on the machine where that subscription is signed in. The project you opened remains the workspace machine, so the provider can work on files there without needing its own subscription on that machine.
+Projects under the chosen directory show up on other machines after sync, including empty project folders created directly inside it. In a fresh chat for a synced project, including **No project**, the model chooser lists available providers from connected machines sharing the same workspace repository. The provider runs on the machine where you signed in to that subscription.
 
-When you choose a provider on another machine, T30 gives that thread a private Git worktree on the workspace machine and the provider edits it through T3 workspace tools. Other threads get separate worktrees too. T30 refreshes a thread from the latest shared files as it works. Changes reach the shared project and GitHub after the agent merges its worktree. If both the thread and shared project changed the same file, the merge returns the conflicting paths to the agent so it can resolve them and retry; T30 does not overwrite the other changes. A child thread launched on another linked machine inherits the same workspace when that machine has the matching project path inside its synced directory.
+GitHub sync shares files. Machine links and provider sign-ins stay on each machine. To see another machine's providers here, add it as an environment in this T30 installation. To let a provider on that machine work on files here, it needs a link back. Use **Create full-access mesh** only for machines you trust with that access.
 
-For Claude Code and Codex on a synced project, T30 creates a private worktree even when provider and workspace are on the same machine. Other providers currently use the existing **Current checkout** or **New worktree** controls.
+For a synced Git project, a thread using Claude Code or Codex gets its own private Git worktree on the machine where you opened the project. A provider on another machine edits it through workspace tools. Child threads use their own worktrees. Changes reach the shared project after the agent merges its worktree. If both copies changed the same lines, the agent receives the conflicting paths so it can resolve them and retry.
+
+**No project** uses the shared `.t30code-scratch` folder. In that folder and in plain folders without Git, the provider works on its machine's synced copy. These chats have no private worktrees. Avoid editing the same file in two places at once.
+
+In an existing thread, choosing a provider on another machine moves the conversation there. The old copy becomes read-only. Send your next message in the moved thread to continue. Threads with a private execution workspace keep the same workspace machine. Update T30 on each participating machine before switching.
+
+In a synced project, **Commit and push** in the desktop app uses the corresponding local project and the Git credentials on the computer where you click the button. Check the machine shown in **Thread details**. Wait for the merged changes to sync there first. Your project's own remote and the private workspace repository are separate.
 
 ## Connect machines over Tailscale HTTPS
 
-Enable **Tailscale HTTPS** in **Settings → Sharing & access** on each t30 host. New desktop setups use port 8443 so t30 and T3 Code can run side by side. Open **Settings → Environments → Tailscale mesh** and click **Find and import machines**. Discovery checks both 8443 and the older port 443. To pair using a different port, paste the full pairing link from the host.
+Open T30 on each machine and enable **Tailscale HTTPS** in **Settings → Sharing & access**. New desktop setups use port 8443 so T30 and T3 Code can run side by side. Open **Settings → Environments → Tailscale mesh** and click **Find and import machines**. Discovery checks both 8443 and the older port 443. A bare Tailscale hostname defaults to 8443. Paste the full pairing link to use a different port.
+
+**Only T3 Code answered** means the scan reached the original app. **No T30 response** means the scan could not reach a T30 server on either port. Check that T30 is running and sharing on the other machine. A machine can be online in Tailscale even when its T30 server is unavailable.
 
 The app imports machines it can pair with through an existing full-access link. To add a machine manually, create a pairing link in **Sharing & access** on that machine. Paste the full link into **Add environment** on the other device. Each link works once and expires after 15 minutes. Select the machines that should work with each other and click **Create full-access mesh**. With three machines, each gets two outgoing links. Add a fourth machine and run setup again to give each machine three.
 

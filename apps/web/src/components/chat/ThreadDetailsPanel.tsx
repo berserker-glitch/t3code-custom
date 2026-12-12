@@ -165,7 +165,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     localEnvironmentId === sourceGitEnvironmentId
       ? sourceGitProject
       : matchingLocalGitProjects.length === 1
-        ? matchingLocalGitProjects[0]
+        ? (matchingLocalGitProjects[0] ?? null)
         : null;
   const routeGitToLocalMachine =
     executionTarget !== null ||
@@ -209,10 +209,12 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       serverConfigs.has(sourceGitEnvironmentId) &&
       (executionTarget?.workspacePath !== undefined || sourceGitProject !== null));
   const gitTargetUnavailable =
+    !(project && isScratchProject(project, serverConfig?.scratchWorkspaceRoot)) &&
     routeGitToLocalMachine &&
     (localEnvironmentId === null || (gitTargetResolutionReady && localGitProject === null));
-  const workspaceProjectPath =
-    project && serverConfig && !isScratchProject(project, serverConfig.scratchWorkspaceRoot)
+  const workspaceProjectPath = executionTarget
+    ? sourceGitWorkspacePath
+    : project && serverConfig && !isScratchProject(project, serverConfig.scratchWorkspaceRoot)
       ? syncedWorkspaceProjectPath(serverConfig.settings.syncedWorkspace, project.workspaceRoot, {
           includeRoot: true,
         })
@@ -318,7 +320,11 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   gitActionEnvironmentId === props.environmentId &&
                   executionTarget === null)),
           // Also for a project that tracks nothing: a thread can change a submodule.
-          repositories: offersGit && density !== "essential" && visible.gitActions,
+          repositories:
+            offersGit &&
+            gitActionEnvironmentId === props.environmentId &&
+            density !== "essential" &&
+            visible.gitActions,
         };
         const blocks: Record<ThreadDetailsBlockId, ReactNode> = {
           messages:
@@ -371,11 +377,15 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             />
           ) : null,
           workspaceSync:
-            visible.workspaceSync && workspaceProjectPath !== null && !props.executionTarget ? (
+            visible.workspaceSync &&
+            workspaceProjectPath !== null &&
+            !(props.executionTarget && show.environment) ? (
               <ThreadDetailsWorkspaceSync
-                environmentId={props.environmentId}
+                environmentId={sourceGitEnvironmentId}
                 projectPath={workspaceProjectPath}
-                separateCheckout={props.envMode === "worktree" || props.worktreePath !== null}
+                separateCheckout={
+                  !!executionTarget || props.envMode === "worktree" || props.worktreePath !== null
+                }
               />
             ) : null,
           scripts:
@@ -408,51 +418,53 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 ) : null}
               </>
             ) : null,
-          git: gitTargetUnavailable ? (
-            <p role="status" className="px-2.5 py-1 text-xs text-muted-foreground">
-              <T>
-                Add this folder as a project on this T30 machine to commit and push with its GitHub
-                credentials.
-              </T>
-            </p>
-          ) : show.git && gitActionCwd && gitActionEnvironmentId ? (
-            <>
-              {gitActionsUseLocalMachine ? (
-                <p className="px-2.5 py-1 text-xs text-muted-foreground">
-                  <T>
-                    Commit and push run on{" "}
-                    <Var>{gitActionEnvironmentLabel ?? gitActionEnvironmentId}</Var> using that
-                    machine's GitHub credentials.
-                  </T>
-                </p>
-              ) : null}
-              <GitActionsControl
-                compact={density !== "full"}
-                showActions={visible.gitActions}
-                showChanges={
-                  visible.changes &&
+          git:
+            show.git && gitTargetUnavailable ? (
+              <p role="status" className="px-2.5 py-1 text-xs text-muted-foreground">
+                <T>
+                  Add this folder as a project on this T30 machine to commit and push with its
+                  GitHub credentials.
+                </T>
+              </p>
+            ) : show.git && gitActionCwd && gitActionEnvironmentId ? (
+              <>
+                {gitActionsUseLocalMachine ? (
+                  <p className="px-2.5 py-1 text-xs text-muted-foreground">
+                    <T>
+                      Commit and push run on{" "}
+                      <Var>{gitActionEnvironmentLabel ?? gitActionEnvironmentId}</Var> using that
+                      machine's GitHub credentials.
+                    </T>
+                  </p>
+                ) : null}
+                <GitActionsControl
+                  compact={density !== "full"}
+                  showActions={visible.gitActions}
+                  showChanges={
+                    visible.changes &&
+                    gitActionEnvironmentId === props.environmentId &&
+                    executionTarget === null
+                  }
+                  gitCwd={gitActionCwd}
+                  name={gitActionProject?.title ?? props.activeProjectName ?? ""}
+                  workspaceMutationId={
+                    gitActionEnvironmentId === props.environmentId && executionTarget === null
+                      ? props.workspaceMutationId
+                      : null
+                  }
+                  activeThreadRef={activeThreadRef}
+                  sourceControlEnvironmentId={gitActionEnvironmentId}
+                  {...(gitActionProject ? { sourceControlProjectId: gitActionProject.id } : {})}
+                  tracksThreadBranch={executionTarget === null}
+                  {...(props.draftId ? { draftId: props.draftId } : {})}
+                  {...(props.onOpenChanges &&
                   gitActionEnvironmentId === props.environmentId &&
                   executionTarget === null
-                }
-                gitCwd={gitActionCwd}
-                name={gitActionProject?.title ?? props.activeProjectName ?? ""}
-                workspaceMutationId={
-                  gitActionEnvironmentId === props.environmentId && executionTarget === null
-                    ? props.workspaceMutationId
-                    : null
-                }
-                activeThreadRef={activeThreadRef}
-                sourceControlEnvironmentId={gitActionEnvironmentId}
-                tracksThreadBranch={executionTarget === null}
-                {...(props.draftId ? { draftId: props.draftId } : {})}
-                {...(props.onOpenChanges &&
-                gitActionEnvironmentId === props.environmentId &&
-                executionTarget === null
-                  ? { onOpenChanges: props.onOpenChanges }
-                  : {})}
-              />
-            </>
-          ) : null,
+                    ? { onOpenChanges: props.onOpenChanges }
+                    : {})}
+                />
+              </>
+            ) : null,
           repositories: show.repositories ? (
             <ThreadRepositorySections
               environmentId={props.environmentId}

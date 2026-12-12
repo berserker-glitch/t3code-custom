@@ -133,8 +133,8 @@ const make = Effect.gen(function* () {
         );
       }
       return {
-        environmentId: scope.environmentId,
-        threadId: scope.thread.threadId,
+        environmentId: target.workspaceEnvironmentId ?? scope.environmentId,
+        threadId: target.workspaceThreadId ?? scope.thread.threadId,
         runtimeMode: shell.runtimeMode,
         interactionMode: shell.interactionMode,
       };
@@ -165,8 +165,8 @@ const make = Effect.gen(function* () {
     }
     const narrowedTo = scope.client.narrowedTo;
     return {
-      environmentId: sender.environmentId,
-      threadId: sender.threadId,
+      environmentId: target.workspaceEnvironmentId ?? sender.environmentId,
+      threadId: target.workspaceThreadId ?? sender.threadId,
       runtimeMode: narrowedTo?.runtimeMode ?? "full-access",
       interactionMode: narrowedTo?.interactionMode ?? "default",
     };

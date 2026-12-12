@@ -69,6 +69,7 @@ interface DraftEnvironmentRoutingInput {
   readonly composerHasAttachments: boolean;
   readonly activeProjectKey: string | null;
   readonly activeProjectIsScratch: boolean;
+  readonly isGitRepo: boolean;
   readonly projectGroupingSettings: ReturnType<typeof selectProjectGroupingSettings>;
   readonly sendInFlightRef: { readonly current: boolean };
 }
@@ -534,7 +535,10 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       )?.syncedPath;
       const executionTarget =
         currentDraft.executionTarget ??
-        (selection !== undefined && target.environmentId !== originalDraft.environmentId
+        (selection !== undefined &&
+        !activeProjectIsScratch &&
+        input.isGitRepo &&
+        target.environmentId !== originalDraft.environmentId
           ? {
               ...scopeProjectRef(originalDraft.environmentId, originalDraft.projectId),
               ...(originalWorkspacePath === undefined

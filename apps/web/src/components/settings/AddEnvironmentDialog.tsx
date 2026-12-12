@@ -207,6 +207,7 @@ export function AddEnvironmentDialog({
   };
 
   const handleAddSavedBackend = async () => {
+    if (isAddingSavedBackend) return;
     if (savedBackendMode === "ssh") {
       let target: DesktopSshEnvironmentTarget;
       try {
@@ -444,7 +445,16 @@ export function AddEnvironmentDialog({
           </span>
           <Input
             value={savedBackendPairingCode}
-            onChange={(event) => setSavedBackendPairingCode(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value;
+              const link = parsePairingUrlFields(value);
+              if (link) {
+                setSavedBackendHost(link.host);
+                setSavedBackendPairingCode(link.pairingCode);
+              } else {
+                setSavedBackendPairingCode(value);
+              }
+            }}
             placeholder={gt`PAIRCODE`}
             disabled={isAddingSavedBackend}
             spellCheck={false}

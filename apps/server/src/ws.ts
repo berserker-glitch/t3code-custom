@@ -2976,6 +2976,23 @@ export const layerWsRpc = (
               startup
                 .enqueueCommand(
                   threadLaunch.resolveClientWorkspaceStrategy(input).pipe(
+                    Effect.tap(() => {
+                      const target = input.executionTarget;
+                      if (!target) return Effect.void;
+                      return serverEnvironment.getEnvironmentId.pipe(
+                        Effect.flatMap((here) =>
+                          PeerLinks.checkExecutionLink(peerLinks, here, target.environmentId),
+                        ),
+                        Effect.mapError(
+                          (error) =>
+                            new OrchestrationV2ThreadLaunchError({
+                              commandId: input.commandId,
+                              projectId: input.projectId,
+                              message: error.message,
+                            }),
+                        ),
+                      );
+                    }),
                     Effect.tap((workspaceStrategy) =>
                       threadLaunch.checkWorktreeBase({
                         commandId: input.commandId,
@@ -2996,6 +3013,15 @@ export const layerWsRpc = (
                           ? {}
                           : { generateTitle: input.generateTitle }),
                         modelSelection: input.modelSelection,
+                        ...(input.executionTarget === undefined
+                          ? {}
+                          : {
+                              executionTarget: {
+                                environmentId: input.executionTarget.environmentId,
+                                projectId: input.executionTarget.projectId,
+                                workspacePath: input.executionTarget.workspacePath,
+                              },
+                            }),
                         runtimeMode: input.runtimeMode,
                         interactionMode: input.interactionMode,
                         workspaceStrategy,
@@ -3594,8 +3620,7 @@ export const layerWsRpc = (
         [WS_METHODS.serverReclaimDatabaseSpace]: () => databaseStorage.requestReclaim,
         [WS_METHODS.peerLinksList]: (_input) =>
           peerLinks.list.pipe(Effect.map((links) => ({ links }))),
-        [WS_METHODS.peerLinksDiscoverTailnet]: () =>
-          directEndpoints.discoverTailnet().pipe(Effect.map((environments) => ({ environments }))),
+        [WS_METHODS.peerLinksDiscoverTailnet]: () => directEndpoints.discoverTailnet(),
         [WS_METHODS.peerLinksNames]: (_input) =>
           peerLinks.names.pipe(Effect.map((links) => ({ links }))),
         [WS_METHODS.peerLinksLink]: (input) => peerLinks.link(input),

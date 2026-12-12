@@ -24,6 +24,7 @@ import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
 import {
   AuthOrchestrationOperateScope,
+  supportsWorkspaceExecution,
   type ComposerContextRecord,
   DEFAULT_MODEL,
   type EnvironmentId,
@@ -1033,7 +1034,9 @@ export function useComposerSend(input: ComposerSendInput) {
     let projectIsGitRepo = knownIsGitRepo ?? true;
     if (
       knownIsGitRepo === undefined &&
-      sendEnvMode === "worktree" &&
+      (sendEnvMode === "worktree" ||
+        (isLocalDraftThread &&
+          logicalProjectEnvironments.some((option) => option.syncedPath !== undefined))) &&
       !activeThreadBranch &&
       !activeThread.worktreePath &&
       !activeProjectIsScratch
@@ -1546,18 +1549,19 @@ export function useComposerSend(input: ComposerSendInput) {
       (candidate) =>
         candidate.environmentId === environmentId && candidate.projectId === activeProject.id,
     );
-    const executionTarget =
-      draftThread?.executionTarget ??
-      (isLocalDraftThread &&
-      !activeProjectIsScratch &&
-      (selectedProvider?.driverKind === "claude" || selectedProvider?.driverKind === "codex") &&
-      projectWorkspace?.syncedPath !== undefined
-        ? {
-            environmentId,
-            projectId: activeProject.id,
-            workspacePath: projectWorkspace.syncedPath,
-          }
-        : undefined);
+    const executionTarget = activeProjectIsScratch
+      ? undefined
+      : (draftThread?.executionTarget ??
+        (isLocalDraftThread &&
+        projectIsGitRepo &&
+        supportsWorkspaceExecution(selectedProvider?.driverKind) &&
+        projectWorkspace?.syncedPath !== undefined
+          ? {
+              environmentId,
+              projectId: activeProject.id,
+              workspacePath: projectWorkspace.syncedPath,
+            }
+          : undefined));
 
     let failure: AtomCommandResult<unknown, unknown> | null = null;
 

@@ -286,6 +286,7 @@ export const make = Effect.gen(function* () {
       previewTunnelSetting: true,
       syncedWorkspace: true,
       syncedWorkspaceProjectProgress: true,
+      syncedWorkspaceExecution: true,
       environmentIcon: true,
       environmentName: true,
       projectCloneTracking: true,

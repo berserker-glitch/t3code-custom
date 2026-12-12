@@ -124,8 +124,14 @@ export const OrchestrationV2ExecutionTarget = Schema.Struct({
   environmentId: EnvironmentId,
   projectId: ProjectId,
   workspacePath: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(2048))),
+  /** Stable identity for a remote private workspace when its provider thread moves elsewhere. */
+  workspaceThreadId: Schema.optional(ThreadId),
+  workspaceEnvironmentId: Schema.optional(EnvironmentId),
 });
 export type OrchestrationV2ExecutionTarget = typeof OrchestrationV2ExecutionTarget.Type;
+
+export const supportsWorkspaceExecution = (driver: ProviderDriverKind | undefined) =>
+  driver === "claudeAgent" || driver === "codex";
 
 /**
  * The linked environment whose agent started this work here: its MCP session, label and paired
@@ -198,6 +204,7 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     environmentId: EnvironmentId,
     label: Schema.String,
     projectId: Schema.optional(ProjectId),
+    modelSelection: Schema.optional(ModelSelection),
     continuationPrompt: Schema.optional(Schema.String),
     /** When the user accepted, as ISO text; a message after it keeps the thread here. */
     acceptedAt: Schema.optional(Schema.String),
@@ -208,6 +215,7 @@ export const OrchestrationV2ThreadHandoff = Schema.Union([
     environmentId: EnvironmentId,
     label: Schema.String,
     projectId: Schema.optional(ProjectId),
+    modelSelection: Schema.optional(ModelSelection),
     continuationPrompt: Schema.optional(Schema.String),
     confirmingImport: Schema.optionalKey(Schema.Literal(true)),
   }),

@@ -6,6 +6,7 @@ import {
   ThreadId,
   OrchestratorMcpFailure,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
+  supportsWorkspaceExecution,
   ProjectId,
   type TaskFolderError,
   type Project as ProjectRecord,
@@ -25,6 +26,7 @@ import { outputRequestProblem } from "../../../orchestration-v2/runOutput.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
+import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as Project from "../../../project/ProjectService.ts";
@@ -58,6 +60,9 @@ import { newCommandId, readCaller, resolveProjectId, unavailable } from "../../t
 import { ProjectToolkit } from "./tools.ts";
 
 const isAboveCeilingError = Schema.is(OrchestratorRuntimeModeAboveCeilingError);
+
+const executionLinkFailure = (error: { readonly message: string }) =>
+  new OrchestratorMcpFailure({ code: "invalid_request", message: error.message });
 
 function projectFailure(error: Project.ProjectServiceError) {
   if (error._tag === "ProjectOperationError") return unavailable();
@@ -522,6 +527,13 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             )?.supportedRuntimeModes,
           });
         }
+        if (!replaying && inheritedExecutionTarget) {
+          yield* PeerLinks.checkExecutionLink(
+            yield* PeerLinks.PeerLinks,
+            scope.environmentId,
+            inheritedExecutionTarget.environmentId,
+          ).pipe(Effect.mapError(executionLinkFailure));
+        }
         const result = yield* ThreadMessageIntake.launchThread({
           commandId,
           threadId,
@@ -532,7 +544,14 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
           modelSelection,
           ...(inheritedExecutionTarget === undefined
             ? {}
-            : { executionTarget: inheritedExecutionTarget }),
+            : {
+                // A moved parent keeps its original worktree identity. A child needs its own.
+                executionTarget: {
+                  environmentId: inheritedExecutionTarget.environmentId,
+                  projectId: inheritedExecutionTarget.projectId,
+                  workspacePath: inheritedExecutionTarget.workspacePath,
+                },
+              }),
           runtimeMode: startedRuntimeMode,
           interactionMode,
           // A worker gets its caller's tools as they are now; later changes stay with the caller.
@@ -659,17 +678,30 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         const imports = yield* ThreadImportService.ThreadImportService;
         const handoffs = yield* HandoffImport.HandoffImport;
         const bundle = input.bundle;
-        const workspace =
-          bundle === undefined
-            ? undefined
-            : handoffs.applyBundle({
-                projectId: input.projectId,
-                repoRoot: project.workspaceRoot,
-                handoffId: input.source.handoffId,
-                fenced: linkOrigin !== undefined && linkOriginIsFenced(linkOrigin),
-                bundle,
-                uploadOwner: McpInvocationContext.pendingUploadOwner(scope),
+        const links = yield* PeerLinks.PeerLinks;
+        const workspace = Effect.gen(function* () {
+          if (input.executionTarget) {
+            if (!supportsWorkspaceExecution(provider?.driver))
+              return yield* new OrchestratorMcpFailure({
+                code: "invalid_request",
+                message: "Remote workspace execution currently supports Claude Code and Codex.",
               });
+            yield* PeerLinks.checkExecutionLink(
+              links,
+              scope.environmentId,
+              input.executionTarget.environmentId,
+            ).pipe(Effect.mapError(executionLinkFailure));
+          }
+          if (bundle === undefined) return undefined;
+          return yield* handoffs.applyBundle({
+            projectId: input.projectId,
+            repoRoot: project.workspaceRoot,
+            handoffId: input.source.handoffId,
+            fenced: linkOrigin !== undefined && linkOriginIsFenced(linkOrigin),
+            bundle,
+            uploadOwner: McpInvocationContext.pendingUploadOwner(scope),
+          });
+        });
         return yield* imports
           .importThread({
             ...input,
@@ -677,7 +709,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             runtimeMode: offeredMode,
             interactionMode,
             linkOrigin,
-            ...(workspace === undefined ? {} : { workspace }),
+            workspace,
           })
           .pipe(
             Effect.mapError((error) =>

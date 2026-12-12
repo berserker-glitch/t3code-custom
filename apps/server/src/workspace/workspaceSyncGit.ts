@@ -4,6 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+import * as Schema from "effect/Schema";
 import type { SyncedWorkspace, SyncedWorkspaceProjectProgress } from "@t3tools/contracts";
 import { isNetworkPath, SYNCED_WORKSPACE_SCRATCH_DIRECTORY } from "@t3tools/shared/path";
 import { workspaceGitExcludedPathspecs } from "./workspaceGitExclusions.ts";
@@ -79,6 +80,12 @@ type CommandOptions = {
   allow?: number[];
 };
 
+class WorkspaceMergeConflict extends Schema.TaggedError<WorkspaceMergeConflict>()(
+  "WorkspaceMergeConflict",
+  { output: Schema.String },
+) {}
+const isWorkspaceMergeConflict = Schema.is(WorkspaceMergeConflict);
+
 function execute(command: "git" | "gh", cwd: string, args: string[], options: CommandOptions) {
   return new Promise<string>((resolve, reject) => {
     const env = {
@@ -117,6 +124,8 @@ function execute(command: "git" | "gh", cwd: string, args: string[], options: Co
       (error, stdout) => {
         if (!error || (typeof error.code === "number" && options.allow?.includes(error.code))) {
           resolve(stdout);
+        } else if (error.code === 1 && command === "git" && args.includes("merge-tree")) {
+          reject(new WorkspaceMergeConflict({ output: stdout }));
         } else {
           reject(
             new Error(
@@ -418,19 +427,34 @@ export async function syncWorkspace(
     const prefix = relative ? relative + "/" : relative;
     const candidates = new Set(paths.filter((p) => p.endsWith("/")).map((p) => p.slice(0, -1)));
     if (relative === "") {
-      // Git's untracked file list omits empty folders. Give empty workspace projects a snapshot.
-      const emptyFolders: string[] = [];
+      // A folder copied in with its files should be discovered like one created empty.
+      // Keep existing root-owned paths and parent ignore rules intact.
+      const newFolders = new Set<string>();
+      if (!(await exists(NodePath.join(root, ".gitignore")))) {
+        for (const file of paths) {
+          const slash = file.indexOf("/");
+          if (slash > 0 && !file.endsWith("/")) newFolders.add(file.slice(0, slash));
+        }
+        const roots = new Set([baseline.get("")?.tree, remoteSnapshot.get("")?.tree]);
+        for (const tree of roots) {
+          if (!tree || tree === emptyTree || newFolders.size === 0) continue;
+          for (const name of lines0(await run(["ls-tree", "-z", "--name-only", tree]))) {
+            newFolders.delete(name);
+          }
+        }
+      }
+      const folders: string[] = [];
       for (const entry of await NodeFSP.readdir(cwd, { withFileTypes: true })) {
         if (
           entry.isDirectory() &&
           entry.name !== SYNCED_WORKSPACE_SCRATCH_DIRECTORY &&
           safeRelative(entry.name) &&
-          (await isEmptyDirectory(NodePath.join(cwd, entry.name)))
+          (newFolders.has(entry.name) || (await isEmptyDirectory(NodePath.join(cwd, entry.name))))
         ) {
-          emptyFolders.push(entry.name);
+          folders.push(entry.name);
         }
       }
-      if (emptyFolders.length > 0) {
+      if (folders.length > 0) {
         const ignored = new Set(
           lines0(
             await git(
@@ -440,12 +464,12 @@ export async function syncWorkspace(
                 signal,
                 allow: [1],
                 env: { GIT_INDEX_FILE: indexFor(relative) },
-                input: emptyFolders.map((folder) => "./" + folder + "/\0").join(""),
+                input: folders.map((folder) => "./" + folder + "/\0").join(""),
               },
             ),
           ),
         );
-        for (const folder of emptyFolders) {
+        for (const folder of folders) {
           if (!ignored.has("./" + folder + "/")) candidates.add(folder);
         }
       }
@@ -565,18 +589,40 @@ export async function syncWorkspace(
       else {
         let merged: string;
         try {
-          merged = (
-            await run([
-              "merge-tree",
-              "--write-tree",
-              ...(!previous ? ["--allow-unrelated-histories"] : []),
-              mine,
-              remote,
-            ])
-          ).trim();
-        } catch {
+          const output = await run([
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            "-z",
+            ...(!previous ? ["--allow-unrelated-histories"] : []),
+            mine,
+            remote,
+          ]);
+          merged = output.split("\0", 1)[0]?.trim() ?? "";
+          if (!oid.test(merged)) throw new Error("Git returned an invalid workspace merge result.");
+        } catch (error) {
+          if (!isWorkspaceMergeConflict(error)) throw error;
           await run(["update-ref", "refs/t3-sync/conflict", mine]);
-          throw new Error("Concurrent edits conflict. Both copies are preserved.");
+          const roots = new Map(
+            [...local.keys(), ...remoteSnapshot.keys(), ...baseline.keys()].map(
+              (root) => [idFor(root), root] as const,
+            ),
+          );
+          const conflicts = new Set<string>();
+          // merge-tree -z separates the path list from Git's free-form messages with an empty field.
+          for (const entry of error.output.split("\0").slice(1)) {
+            if (!entry) break;
+            const match = /^([a-f\d]{64})\/(?:files\/(.+)|project)$/.exec(entry);
+            if (!match) continue;
+            const root = roots.get(match[1]!);
+            if (root === undefined || !safeRelative(match[2] ?? "")) continue;
+            conflicts.add([root, match[2]].filter(Boolean).join("/") || "workspace settings");
+          }
+          const paths = [...conflicts].slice(0, 3).join(", ");
+          const detail = paths ? ` Conflicts in ${paths}${conflicts.size > 3 ? "…" : ""}.` : "";
+          throw new Error(`Concurrent edits conflict. Both copies are preserved.${detail}`, {
+            cause: error,
+          });
         }
         next =
           merged === remoteTree

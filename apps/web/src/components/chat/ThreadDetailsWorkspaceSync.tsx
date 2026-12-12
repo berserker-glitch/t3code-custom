@@ -89,11 +89,16 @@ export function ThreadDetailsWorkspaceSync({
       row.status?.phase === "synced" &&
       row.status.project?.fileTree === checkpoint,
   ).length;
-  const label = current?.unavailable ?? workspaceProjectSyncLabel(status, m);
+  const incomplete = status?.phase === "synced" && checkpoint && matching < rows.length;
+  const label =
+    current?.unavailable ??
+    (incomplete
+      ? gt`Machines at this checkpoint: ${{ matching }} of ${{ total: rows.length }}`
+      : workspaceProjectSyncLabel(status, m));
   const variant =
-    status?.phase === "error"
+    status?.phase === "error" || incomplete
       ? "warning"
-      : status?.phase === "synced" && checkpoint
+      : status?.phase === "synced" && checkpoint && !current?.unavailable
         ? "success"
         : "outline";
 
@@ -119,14 +124,14 @@ export function ThreadDetailsWorkspaceSync({
         {rows.length > 1 ? (
           <details className="pt-1">
             <summary className="cursor-pointer">
-              {checkpoint
+              {checkpoint && !incomplete
                 ? gt`Machines at this checkpoint: ${{ matching }} of ${{ total: rows.length }}`
                 : gt`Workspace machines`}
             </summary>
             <ul data-thread-details-sync-machines className="grid gap-1.5 pt-1.5">
               {rows.map((row) => (
                 <li key={row.env.environmentId} className="flex justify-between gap-2">
-                  <span className="min-w-0 truncate" title={row.env.label}>
+                  <span className="min-w-0 truncate" aria-label={row.env.label}>
                     {row.env.label}
                   </span>
                   <span className="shrink-0">

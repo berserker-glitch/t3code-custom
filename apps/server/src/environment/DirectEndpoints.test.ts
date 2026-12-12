@@ -186,7 +186,12 @@ describe("resolveBoundEndpoints", () => {
 const TAILSCALE_STATUS_JSON = JSON.stringify({
   BackendState: "Running",
   Self: { DNSName: "bb-1.tail1234.ts.net.", TailscaleIPs: ["100.64.1.2"] },
-  Peer: { peer: { DNSName: "bb-2.tail1234.ts.net.", Online: true } },
+  Peer: {
+    peer: { DNSName: "bb-2.tail1234.ts.net.", Online: true },
+    legacy: { DNSName: "bb-3.tail1234.ts.net.", Online: true },
+    silent: { DNSName: "bb-4.tail1234.ts.net.", Online: true },
+    offline: { DNSName: "bb-5.tail1234.ts.net.", Online: false },
+  },
 });
 
 const layerTailscaleUp = Layer.succeed(
@@ -260,13 +265,21 @@ describe("DirectEndpoints Tailscale Serve", () => {
               HttpClient.make((request) => {
                 const url = new URL(request.url);
                 const peer = url.hostname === "bb-2.tail1234.ts.net";
+                const legacy = url.hostname === "bb-3.tail1234.ts.net";
+                if (url.hostname === "bb-4.tail1234.ts.net" || (legacy && url.port === "8443")) {
+                  return Effect.succeed(serveProbeResponse(request, 404));
+                }
                 return Effect.succeed(
                   HttpClientResponse.fromWeb(
                     request,
                     Response.json({
                       ...T3_DESCRIPTOR,
-                      environmentId: peer ? "remote-install" : "serve-test",
-                      capabilities: { tailscaleMesh: !peer || url.port === "8443" },
+                      environmentId: peer
+                        ? "remote-install"
+                        : legacy
+                          ? "legacy-install"
+                          : "serve-test",
+                      capabilities: { tailscaleMesh: !legacy && (!peer || url.port === "8443") },
                     }),
                   ),
                 );
@@ -275,9 +288,14 @@ describe("DirectEndpoints Tailscale Serve", () => {
           ),
         ),
       );
-      expect(yield* service.discoverTailnet()).toMatchObject([
+      const result = yield* service.discoverTailnet();
+      expect(result.environments).toMatchObject([
         { environmentId: "serve-test", httpBaseUrl: "https://bb-1.tail1234.ts.net/" },
         { environmentId: "remote-install", httpBaseUrl: "https://bb-2.tail1234.ts.net:8443/" },
+      ]);
+      expect(result.unavailable).toEqual([
+        { host: "bb-3.tail1234.ts.net", reason: "not_t30" },
+        { host: "bb-4.tail1234.ts.net", reason: "unreachable" },
       ]);
     }),
   );

@@ -249,7 +249,9 @@ const make = Effect.gen(function* () {
           type: "credential",
           environmentId,
           label: peer.link.label,
-          urls,
+          urls: input.tailscaleHttpsOnly
+            ? [peer.url, ...urls.filter((url) => url !== peer.url)]
+            : urls,
           credential: issued.credential,
           expiresAt: issued.expiresAt,
         })),

@@ -1,7 +1,7 @@
 import {
   PeerLinkError,
   type ServerDirectEndpoint,
-  type TailnetEnvironment,
+  type TailnetDiscoveryResult,
 } from "@t3tools/contracts";
 import {
   buildTailscaleHttpsBaseUrl,
@@ -50,7 +50,7 @@ export class DirectEndpoints extends Context.Service<
   {
     readonly resolveAvailable: () => Effect.Effect<ReadonlyArray<ServerDirectEndpoint>>;
     readonly resolve: () => Effect.Effect<ReadonlyArray<ServerDirectEndpoint>>;
-    readonly discoverTailnet: () => Effect.Effect<ReadonlyArray<TailnetEnvironment>, PeerLinkError>;
+    readonly discoverTailnet: () => Effect.Effect<TailnetDiscoveryResult, PeerLinkError>;
   }
 >()("t3/environment/DirectEndpoints") {}
 
@@ -265,35 +265,52 @@ export const make = Effect.gen(function* () {
       Effect.mapError(() => unavailable),
     );
     if (hosts === null) return yield* unavailable;
-    const probe = (magicDnsName: string, servePort: number | undefined, self: boolean) => {
+    const probe = (magicDnsName: string, servePort: number | undefined) => {
       const httpBaseUrl = buildTailscaleHttpsBaseUrl({
         magicDnsName,
         ...(servePort === undefined ? {} : { servePort }),
       });
       return readTailscaleEnvironmentDescriptor(httpBaseUrl, "5 seconds").pipe(
         Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.flatMap((descriptor) => {
-          const peer = Option.getOrNull(descriptor);
-          return peer?.capabilities.tailscaleMesh === true &&
-            (!self || peer.environmentId === environmentId)
-            ? Effect.succeed({ environmentId: peer.environmentId, label: peer.label, httpBaseUrl })
-            : Effect.fail(null);
-        }),
+        Effect.map((descriptor) => ({ httpBaseUrl, peer: Option.getOrNull(descriptor) })),
       );
     };
     const answers = yield* Effect.forEach(
       [hosts.self, ...hosts.peers],
       (host, index) =>
-        (index === 0
-          ? probe(host, config.tailscaleServePort, true)
-          : Effect.raceAll([
-              probe(host, undefined, false),
-              probe(host, T30_TAILSCALE_HTTPS_PORT, false),
-            ])
-        ).pipe(Effect.orElseSucceed(() => null)),
+        Effect.gen(function* () {
+          const self = index === 0;
+          const ports = self ? [config.tailscaleServePort] : [T30_TAILSCALE_HTTPS_PORT, 443];
+          const responses = yield* Effect.forEach(ports, (port) => probe(host, port), {
+            concurrency: 2,
+          });
+          for (const { peer, httpBaseUrl } of responses) {
+            if (
+              peer?.capabilities.tailscaleMesh &&
+              (peer.environmentId === environmentId) === self
+            ) {
+              return {
+                environment: { environmentId: peer.environmentId, label: peer.label, httpBaseUrl },
+              };
+            }
+          }
+          if (self) return {};
+          const otherServer = responses.some(
+            ({ peer }) => peer && !peer.capabilities.tailscaleMesh,
+          );
+          return {
+            unavailable: {
+              host,
+              reason: otherServer ? ("not_t30" as const) : ("unreachable" as const),
+            },
+          };
+        }),
       { concurrency: 6 },
     );
-    return answers.filter((answer) => answer !== null);
+    return {
+      environments: answers.flatMap((answer) => answer.environment ?? []),
+      unavailable: answers.flatMap((answer) => answer.unavailable ?? []),
+    };
   });
 
   return DirectEndpoints.of({

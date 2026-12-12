@@ -475,6 +475,48 @@ it.effect.each(
   },
 );
 
+it.effect("keeps the execution workspace when Claude or Codex launches on another machine", () => {
+  const adapters = [adapter, claudeAdapter];
+  const harness = makeHarness({
+    adapters,
+    providers: adapters.map(({ instanceId, driver }) => ({
+      instanceId,
+      driver,
+      enabled: true,
+      installed: true,
+      status: "ready",
+      version: null,
+      auth: { status: "authenticated" },
+      checkedAt: "2026-01-01T00:00:00Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+    })),
+  });
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const executionTarget = {
+      environmentId: EnvironmentId.make("environment:workspace"),
+      projectId: ProjectId.make("project:workspace"),
+      workspacePath: "demo",
+    };
+    for (const selection of [claudeModelSelection, modelSelection]) {
+      const launched = yield* launches.launch({
+        ...launchInput({
+          command: `command:${selection.instanceId}`,
+          thread: `thread:${selection.instanceId}`,
+        }),
+        modelSelection: selection,
+        executionTarget,
+      });
+      const thread = yield* threads.getThreadShell(launched.threadId);
+      assert.deepEqual(thread?.executionTarget, executionTarget);
+      assert.deepEqual(launched.projection.thread.executionTarget, executionTarget);
+    }
+  }).pipe(Effect.provide(harness.layer));
+});
+
 it.effect("leaves delegated tasks and workflow agent steps out of the top-level list", () => {
   const harness = makeHarness();
   return Effect.gen(function* () {
@@ -1304,9 +1346,10 @@ it.effect.each(["stable", "upstream/release"])(
       const fs = yield* FileSystem.FileSystem;
       const git = yield* GitVcsDriver.GitVcsDriver;
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: "launch-remote-base-" });
-      const cwd = `${directory}/repo`;
-      const remote = `${directory}/remote.git`;
-      const worktreePath = `${directory}/worktree`;
+      const path = yield* Path.Path;
+      const cwd = path.join(directory, "repo");
+      const remote = path.join(directory, "remote.git");
+      const worktreePath = path.join(directory, "worktree");
       yield* fs.makeDirectory(cwd);
       const command = (at: string, args: string[]) =>
         git.execute({ operation: "launch-test", cwd: at, args });
@@ -2454,10 +2497,16 @@ const withLayoutProject = <A, E>(
       yield* git.execute({ operation: "launch-test", cwd: shop, args });
     }
     yield* fileSystem.writeFileString(
+      path.join(shop, "layout.cjs"),
+      `const { T3_WORKTREE_BRANCH, T3_WORKTREE_PROJECT_PATH } = process.env;
+require("node:fs").appendFileSync(${JSON.stringify(ran)}, "create\\n");
+require("node:child_process").execFileSync("git", ["worktree", "add", "-q", "-b", T3_WORKTREE_BRANCH, T3_WORKTREE_PROJECT_PATH]);`,
+    );
+    yield* fileSystem.writeFileString(
       path.join(shop, "t3.json"),
       JSON.stringify({
         worktreeLayout: {
-          create: `echo create >> "${ran}" && git worktree add -q -b "$T3_WORKTREE_BRANCH" "$T3_WORKTREE_PROJECT_PATH"`,
+          create: "node layout.cjs",
         },
       }),
     );

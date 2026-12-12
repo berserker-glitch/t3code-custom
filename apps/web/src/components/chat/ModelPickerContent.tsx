@@ -567,8 +567,10 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
   const entryByInstanceId = new Map(instanceEntries.map((entry) => [entry.instanceId, entry]));
   const matchesLockedProvider = (
-    entry: Pick<ProviderInstanceEntry, "driverKind" | "continuationGroupKey">,
+    entry: Pick<ProviderInstanceEntry, "instanceId" | "driverKind" | "continuationGroupKey">,
   ): boolean => {
+    // A remote selection moves the conversation. The local provider session stays locked.
+    if (props.remoteInstanceIds?.has(entry.instanceId)) return true;
     if (lockedProvider === null) return true;
     if (entry.driverKind !== lockedProvider) return false;
     if (!lockedContinuationGroupKey) return true;
@@ -716,7 +718,12 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         ...(model.shortName ? { shortName: model.shortName } : {}),
         ...(model.subProvider ? { subProvider: model.subProvider } : {}),
         driverKind: model.driverKind,
-        providerDisplayName: model.instanceDisplayName,
+        providerDisplayName: [
+          model.instanceDisplayName,
+          props.instanceEnvironmentLabels?.get(model.instanceId),
+        ]
+          .filter(Boolean)
+          .join(" "),
         isFavorite: favoritesSet.has(providerModelKey(model.instanceId, model.slug)),
       }));
     }
@@ -1153,7 +1160,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             {selectedSourceLabel ? (
               <div
                 className="flex h-6 shrink-0 items-center px-3 text-xs text-muted-foreground"
-                title={selectedSourceLabel}
+                aria-label={selectedSourceLabel}
               >
                 <span className="min-w-0 truncate">{selectedSourceLabel}</span>
               </div>

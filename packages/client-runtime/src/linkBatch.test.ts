@@ -42,7 +42,7 @@ describe("Tailscale mesh", () => {
           .map((destination): PeerLinkSummary => ({
             environmentId: destination.environmentId,
             label: destination.label,
-            urls: [destination.httpBaseUrl],
+            urls: ["http://100.64.0.1:3773", destination.httpBaseUrl],
             access: "full-access",
             linkedAt: time,
             expiresAt: time,
@@ -52,6 +52,10 @@ describe("Tailscale mesh", () => {
           })),
       ]),
     );
+    const moved = three.map((machine) =>
+      machine.label === "b" ? { ...machine, httpBaseUrl: machine.httpBaseUrl + ":8443" } : machine,
+    );
+    expect(keys(missingTailscaleMeshLinks(moved, linked))).toEqual(["ab", "cb"]);
     expect(keys(missingTailscaleMeshLinks(members, linked))).toEqual([
       "ad",
       "bd",

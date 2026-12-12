@@ -175,7 +175,7 @@ interface GitActionsControlProps extends GitActionsViewProps {
   /** The work the actions belong to: its settings apply, and a created pull request links to it. */
   owner?: { readonly threadId?: ThreadId; readonly projectId?: ProjectId };
   /** Absent when no thread's branch follows this folder; a new branch then needs no thread. */
-  branchFollower?: GitActionsBranchFollower;
+  branchFollower?: GitActionsBranchFollower | undefined;
   /** Hides the action and changes rows until there is something to commit, push, or review. */
   quietUntilWork?: boolean;
   /** The ref the Changes row compares against, when the viewer picked one. */
@@ -187,6 +187,7 @@ interface ThreadGitActionsControlProps extends GitActionsViewProps {
   name: string;
   activeThreadRef: ScopedThreadRef | null;
   sourceControlEnvironmentId?: ScopedThreadRef["environmentId"] | null;
+  sourceControlProjectId?: ProjectId;
   tracksThreadBranch?: boolean;
   draftId?: DraftId;
 }
@@ -2125,6 +2126,7 @@ export default function ThreadGitActionsControl({
   name,
   activeThreadRef,
   sourceControlEnvironmentId,
+  sourceControlProjectId,
   tracksThreadBranch,
   draftId,
   ...view
@@ -2262,10 +2264,16 @@ export default function ThreadGitActionsControl({
       target={gitCwd === null ? null : { key: gitCwd, cwd: gitCwd, name }}
       threadRef={activeThreadRef}
       sourceControlEnvironmentId={gitEnvironmentId}
-      owner={{
-        ...(activeServerThread ? { threadId: activeServerThread.id } : {}),
-        ...(activeDraftThread ? { projectId: activeDraftThread.projectId } : {}),
-      }}
+      owner={
+        gitEnvironmentId === activeEnvironmentId
+          ? {
+              ...(activeServerThread ? { threadId: activeServerThread.id } : {}),
+              ...(activeDraftThread ? { projectId: activeDraftThread.projectId } : {}),
+            }
+          : sourceControlProjectId
+            ? { projectId: sourceControlProjectId }
+            : {}
+      }
       branchFollower={
         canFollowThreadBranch
           ? {

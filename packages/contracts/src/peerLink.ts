@@ -185,6 +185,19 @@ export const TailnetEnvironment = Schema.Struct({
 });
 export type TailnetEnvironment = typeof TailnetEnvironment.Type;
 
+export const TailnetDiscoveryResult = Schema.Struct({
+  environments: Schema.Array(TailnetEnvironment),
+  unavailable: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        host: TrimmedNonEmptyString,
+        reason: Schema.Literals(["not_t30", "unreachable"]),
+      }),
+    ),
+  ),
+});
+export type TailnetDiscoveryResult = typeof TailnetDiscoveryResult.Type;
+
 /**
  * A client of this environment asks it for a pairing code from one it links to, to link another
  * environment there with: the linked one mints it, so the user fetches none.

@@ -350,6 +350,10 @@ export function ComposerModelPicker({
             modelOptionsByInstance: displayedOptions,
             remoteInstanceIds: new Set(remote.keys()),
             instanceEnvironmentLabels: environmentLabels,
+            getModelDisabledReason: (instanceId, model) =>
+              remote.has(instanceId)
+                ? null
+                : (pickerProps.getModelDisabledReason?.(instanceId, model) ?? null),
           }
         : {})}
       {...(multipleModelsEnabled
@@ -366,6 +370,7 @@ export function ComposerModelPicker({
         if (source && syncedWorkspacePicker) {
           syncedWorkspacePicker.onSelect(
             source.environmentId,
+            source.projectId,
             createModelSelection(source.entry.instanceId, model),
           );
           return;

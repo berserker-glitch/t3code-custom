@@ -104,19 +104,30 @@ it.effect("an import writes the conversation as imported history, once", () =>
       const imports = yield* ThreadImportService.ThreadImportService;
       const projections = yield* ProjectionStore.ProjectionStoreV2;
 
-      const first = yield* imports.importThread(request);
+      const executionTarget = {
+        environmentId: EnvironmentId.make("environment:desktop"),
+        projectId: ProjectId.make("project:desktop"),
+        workspaceThreadId: source.threadId,
+        workspaceEnvironmentId: source.environmentId,
+      };
+      const first = yield* imports.importThread({ ...request, executionTarget });
       assert.isTrue(first.created);
       assert.equal(first.runId, RunId.make("run:continued"));
       const projection = yield* projections.getThreadProjection(first.threadId);
       assert.equal(projection.thread.historyOrigin, "v1_import");
       assert.deepEqual(projection.thread.linkOrigin, request.linkOrigin);
+      assert.deepEqual(projection.thread.executionTarget, executionTarget);
       assert.deepEqual(
         projection.messages.map((message) => [message.role, message.text, message.runId]),
         history.map((message) => [message.role, message.text, null]),
       );
 
       // A retry returns the same thread, writes nothing, and replays the same command.
-      const retried = yield* imports.importThread(request);
+      const retried = yield* imports.importThread({
+        ...request,
+        executionTarget,
+        workspace: Effect.die("A retry must not need the workspace to be online again"),
+      });
       assert.deepEqual(retried, { ...first, created: false });
       const after = yield* projections.getThreadProjection(first.threadId);
       assert.equal(after.messages.length, history.length);

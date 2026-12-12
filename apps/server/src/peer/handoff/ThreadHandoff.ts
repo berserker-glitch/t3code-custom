@@ -8,6 +8,7 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2ThreadHandoff,
   type OrchestratorMcpImportedMessage,
+  type ModelSelection,
   type ProjectId,
   type RuntimeMode,
   type ThreadHandoffOption,
@@ -15,6 +16,7 @@ import {
   type ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
+import { SYNCED_WORKSPACE_SCRATCH_DIRECTORY } from "@t3tools/shared/path";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -40,8 +42,10 @@ import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../../project/RepositoryIdentityResolver.ts";
 import { forkParked } from "../../serverActivation.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import * as TaskFolders from "../../workspace/TaskFolders.ts";
 import { projectFolders } from "../../workspace/WorkspaceFolders.ts";
+import { syncRelativePath } from "../../workspace/workspaceSyncGit.ts";
 import * as PeerForwarding from "../PeerForwarding.ts";
 import * as PeerLinks from "../PeerLinks.ts";
 import * as HandoffGit from "./HandoffGit.ts";
@@ -89,6 +93,7 @@ export class ThreadHandoff extends Context.Service<
       readonly threadId: ThreadId;
       readonly environmentId: EnvironmentId;
       readonly projectId?: ProjectId | undefined;
+      readonly modelSelection?: ModelSelection | undefined;
       readonly turnItemId?: TurnItemId | undefined;
     }) => Effect.Effect<OrchestrationV2ThreadHandoff, ThreadHandoffError>;
     /** Declines the request `turnItemId`, or cancels a move still waiting for its turn to end. */
@@ -124,6 +129,7 @@ const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectService.ProjectService;
+  const settings = yield* ServerSettings.ServerSettingsService;
   const repositoryIdentities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
   const forwarding = yield* PeerForwarding.PeerForwarding;
   const links = yield* PeerLinks.PeerLinks;
@@ -388,7 +394,17 @@ const make = Effect.gen(function* () {
         Effect.map(Option.getOrUndefined),
         Effect.orElseSucceed(() => undefined),
       );
-      const cwd = thread.worktreePath ?? project?.workspaceRoot;
+      const workspace =
+        handoff.modelSelection !== undefined && thread.worktreePath === null
+          ? (yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null)))?.syncedWorkspace
+          : null;
+      const syncedPath =
+        workspace && project ? syncRelativePath(workspace.directory, project.workspaceRoot) : null;
+      const syncedScratch = syncedPath === SYNCED_WORKSPACE_SCRATCH_DIRECTORY;
+      const cwd =
+        thread.executionTarget === undefined && !syncedScratch
+          ? (thread.worktreePath ?? project?.workspaceRoot)
+          : undefined;
       // The other repositories the thread works in: its task folder's worktrees, or the
       // project's folders when it runs in the project folder itself. A retry confirming an
       // import skips them: the attempt that sent it already found them clean.
@@ -428,6 +444,19 @@ const make = Effect.gen(function* () {
             }),
         ),
       );
+      const allowSyncedNonGitMove = Effect.fn("ThreadHandoff.allowSyncedNonGitMove")(function* (
+        error: HandoffGit.HandoffNotARepositoryError,
+      ) {
+        if (
+          cwd === undefined ||
+          !syncedPath ||
+          trackedFolders.length > 0 ||
+          (yield* fileSystem.exists(path.join(cwd, ".git")).pipe(Effect.orElseSucceed(() => true)))
+        ) {
+          return yield* error;
+        }
+        return undefined;
+      });
       const packed =
         cwd === undefined
           ? undefined
@@ -439,7 +468,11 @@ const make = Effect.gen(function* () {
                 trackedFolders,
               })
               .pipe(
-                // A folder outside git is refused too: moving only the conversation leaves its files behind.
+                // The model picker syncs both copies before moving a plain folder. Keep the
+                // guard for unsynced paths, extra repositories and repos with an unborn HEAD.
+                Effect.catchTags({
+                  HandoffNotARepositoryError: allowSyncedNonGitMove,
+                }),
                 Effect.mapError(
                   (error) => new ThreadHandoffError({ reason: "refused", message: error.message }),
                 ),
@@ -458,15 +491,30 @@ const make = Effect.gen(function* () {
           },
           projectId,
           title: thread.title,
-          modelSelection: thread.modelSelection,
+          modelSelection: handoff.modelSelection ?? thread.modelSelection,
+          ...(thread.executionTarget === undefined || syncedScratch
+            ? {}
+            : {
+                executionTarget: {
+                  ...thread.executionTarget,
+                  workspaceThreadId: thread.executionTarget.workspaceThreadId ?? thread.id,
+                  workspaceEnvironmentId: thread.executionTarget.workspaceEnvironmentId ?? hereId,
+                },
+              }),
           runtimeMode: yield* modeWithinLink(handoff.environmentId, thread.runtimeMode),
           interactionMode: thread.interactionMode,
           messages: yield* conversation(threadId),
-          continuationPrompt:
-            handoff.continuationPrompt ??
-            (packed === undefined
-              ? "This thread was moved here with its conversation. Continue where it left off."
-              : DEFAULT_CONTINUATION),
+          ...(handoff.modelSelection === undefined
+            ? {
+                continuationPrompt:
+                  handoff.continuationPrompt ??
+                  (packed === undefined
+                    ? "This thread was moved here with its conversation. Continue where it left off."
+                    : DEFAULT_CONTINUATION),
+              }
+            : handoff.continuationPrompt === undefined
+              ? {}
+              : { continuationPrompt: handoff.continuationPrompt }),
           ...(packed === undefined || attachmentId === undefined
             ? {}
             : {
@@ -785,6 +833,16 @@ const make = Effect.gen(function* () {
       const link = (yield* links.list.pipe(Effect.orElseSucceed(() => []))).find(
         (candidate) => candidate.environmentId === input.environmentId,
       );
+      if (
+        input.modelSelection &&
+        (!link || link.status === "expired" || link.access === "read-only")
+      ) {
+        return yield* new ThreadHandoffError({
+          reason: "refused",
+          message:
+            "To switch providers, connect the machines in Settings → Environments and choose Create full-access mesh.",
+        });
+      }
       if (link === undefined) {
         return yield* new ThreadHandoffError({
           reason: "refused",
@@ -816,6 +874,7 @@ const make = Effect.gen(function* () {
         environmentId: input.environmentId,
         label: link.label,
         projectId,
+        ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
         ...(request?.continuationPrompt === undefined
           ? {}
           : { continuationPrompt: request.continuationPrompt }),

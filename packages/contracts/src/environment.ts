@@ -181,6 +181,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   ignoredFileSearch: Schema.optionalKey(Schema.Boolean),
   syncedWorkspace: Schema.optionalKey(Schema.Boolean),
   syncedWorkspaceProjectProgress: Schema.optionalKey(Schema.Boolean),
+  syncedWorkspaceExecution: Schema.optionalKey(Schema.Boolean),
   workspaceSyncWake: Schema.optionalKey(Schema.Boolean),
   environmentIcon: Schema.optionalKey(Schema.Boolean),
   /** Settings accept `environmentName`, and the descriptor's label follows it live. */

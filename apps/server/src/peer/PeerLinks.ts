@@ -860,4 +860,32 @@ const make = Effect.gen(function* () {
   });
 });
 
+/** Pairing the UI to a provider does not grant that provider a route back to the files. */
+export const checkExecutionLink = Effect.fn("PeerLinks.checkExecutionLink")(function* (
+  links: Pick<PeerLinks["Service"], "resolve">,
+  here: EnvironmentId,
+  workspace: EnvironmentId,
+) {
+  if (workspace === here) return;
+  const missing = new PeerLinkError({
+    reason: "unknown_link",
+    message:
+      "The provider machine needs a full-access link to the workspace machine. In Settings → Environments, select both machines and choose Create full-access mesh.",
+  });
+  const { link, capabilities } = yield* links
+    .resolve(workspace)
+    .pipe(
+      Effect.mapError((error) =>
+        error.reason === "unknown_link" || error.reason === "expired" ? missing : error,
+      ),
+    );
+  if (link.access !== "full-access") return yield* missing;
+  if (!capabilities.syncedWorkspaceExecution) {
+    return yield* new PeerLinkError({
+      reason: "incompatible",
+      message: `Update T30 on ${link.label} before running a provider against that workspace.`,
+    });
+  }
+});
+
 export const layer = Layer.effect(PeerLinks, make);

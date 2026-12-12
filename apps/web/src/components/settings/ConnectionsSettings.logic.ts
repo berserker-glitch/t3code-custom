@@ -5,6 +5,7 @@ import { msg, plural, part as gtPart } from "gt-react";
 
 import { resolveDesktopPairingUrl, resolveHostedPairingUrl } from "./pairingUrls";
 import { getPairingTokenFromUrl, setPairingTokenOnUrl } from "@t3tools/shared/remote";
+import { T30_TAILSCALE_HTTPS_PORT, tailscaleHttpsOrigin } from "@t3tools/shared/hostClassification";
 import { readHostedPairingRequest } from "../../hostedPairing";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
@@ -248,7 +249,7 @@ export function parsePairingUrlFields(
       /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//u.test(trimmed) || trimmed.startsWith("//")
         ? trimmed
         : `https://${trimmed}`;
-    const url = new URL(urlLikeInput, window.location.origin);
+    const url = new URL(urlLikeInput.startsWith("//") ? `https:${urlLikeInput}` : urlLikeInput);
     const hostedPairingRequest = readHostedPairingRequest(url);
     if (hostedPairingRequest) {
       return {
@@ -278,7 +279,8 @@ export function parseRemotePairingFields(
   readonly host: string;
   readonly pairingCode: string;
 } {
-  const parsedPairingUrl = parsePairingUrlFields(input.host);
+  const parsedPairingUrl =
+    parsePairingUrlFields(input.host) ?? parsePairingUrlFields(input.pairingCode);
   if (parsedPairingUrl) return parsedPairingUrl;
 
   const host = input.host.trim();
@@ -288,6 +290,10 @@ export function parseRemotePairingFields(
   }
   if (!pairingCode) {
     throw new Error(resolve(msg("Enter a pairing code.")));
+  }
+  // Only a bare MagicDNS name is ambiguous. Respect explicit URLs and pairing links on any port.
+  if (/^[a-z\d.-]+\.ts\.net$/iu.test(host) && tailscaleHttpsOrigin(`https://${host}`)) {
+    return { host: `https://${host}:${T30_TAILSCALE_HTTPS_PORT}/`, pairingCode };
   }
   return { host, pairingCode };
 }

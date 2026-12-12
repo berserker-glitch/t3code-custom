@@ -36,7 +36,7 @@ import {
   PeerLinkRequestError,
   ThreadHandoffError,
   PeerLinkSummary,
-  TailnetEnvironment,
+  TailnetDiscoveryResult,
   PeerLinkThreadHistoryInput,
   PeerLinkSubscribeThreadInput,
   PeerLinkThreadItemInput,
@@ -62,6 +62,7 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.ts";
+import { ModelSelection } from "./modelSelection.ts";
 import { SecretSourceCheckResult } from "./settingsSecretValue.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
@@ -1068,6 +1069,8 @@ const WsThreadHandoffStartRpc = Rpc.make(WS_METHODS.threadHandoffStart, {
     threadId: ThreadId,
     environmentId: EnvironmentId,
     projectId: Schema.optional(ProjectId),
+    /** Select a provider on the destination machine while continuing the conversation there. */
+    modelSelection: Schema.optional(ModelSelection),
     /** The agent's request this accepts, when the move answers one. */
     turnItemId: Schema.optional(TurnItemId),
   }),
@@ -1109,7 +1112,7 @@ const WsPeerLinksNamesRpc = Rpc.make(WS_METHODS.peerLinksNames, {
 
 const WsPeerLinksDiscoverTailnetRpc = Rpc.make(WS_METHODS.peerLinksDiscoverTailnet, {
   payload: Schema.Struct({}),
-  success: Schema.Struct({ environments: Schema.Array(TailnetEnvironment) }),
+  success: TailnetDiscoveryResult,
   error: Schema.Union([PeerLinkError, EnvironmentAuthorizationError]),
 });
 
